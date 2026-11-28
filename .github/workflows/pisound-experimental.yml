@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
           cd dist
           test "$(find . -name '*.deb' | wc -l)" -eq 4
-          for f in *.deb; do mv -- "$f" "${f/~/.}"; done
+          for f in *~*.deb; do mv -- "$f" "${f/\~/.}"; done
           if [[ -n "$SIGNING_KEY" && -n "$PUBLIC_KEY" ]]; then
             umask 077
             key=$(mktemp); pub=$(mktemp)
