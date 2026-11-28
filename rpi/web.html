@@ -1890,7 +1890,7 @@ async function practicePoll(){if(practiceRoute==="browser"){browserTick();setTim
 new ResizeObserver(waveDraw).observe(wave);
 waveDraw();practicePoll();
 document.addEventListener("keydown",e=>{
- if(e.target.closest("#scorePanel")||!practiceVisible||el("practiceView").hidden||e.ctrlKey||e.altKey||e.metaKey||document.querySelector("dialog[open]")||e.target.closest("input,textarea,select,[contenteditable=true]"))return;
+ if(e.target.closest("#scorePanel")||!practiceVisible||el("practiceView").hidden||e.ctrlKey||e.altKey||e.metaKey||document.querySelector("dialog[open]")||e.target.closest("button,input,textarea,select,summary,a[href],[contenteditable=true]"))return;
  const k=e.key.toLowerCase();if(![" ","enter",".","u","arrowleft","arrowright","home","l"].includes(k))return;
  e.preventDefault();if(e.repeat||transportBusy)return;
  if(k===" ")practicePauseToggle();else if(k==="enter")practiceRestart();else if(k===".")practiceStop();else if(k==="u")clearSelection();else if(k==="home")goStart();else if(k==="l")el("practiceLoop").click();else{clearSelection();seek((playing?position:anchor)+(k==="arrowleft"?-1:1)*(e.shiftKey?1:5));if(playing)practiceRestart();}

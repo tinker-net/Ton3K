@@ -24,7 +24,7 @@ With the dedicated artifact extracted:
 
     sudo apt install ./rpi-ton3k-pisound_*.deb
 
-On the booted target the package configures and enables rpi-ton3k-pisound.service, installs the six physical button mappings in /etc/pisound.conf (previous mappings backed up), sets up a fallback NetworkManager hotspot and timer, and grants the dedicated service user only the two exact sudo power commands. Audio starts OFF, fixed hardware PCM hw:CARD=pisound,DEV=0, 48 kHz, left input/dual mono output, initial 64 x 3 and nominal ADC reference +1.14 dBu. Web profile exposes HTTP port 80 on the trusted LAN and enables optional cloud login. WARNING: unauthenticated API including power actions; never expose to the Internet or untrusted network. Change BIND in /etc/default/rpi-ton3k-pisound to 127.0.0.1 for SSH-only access.
+On the booted target the package configures and enables rpi-ton3k-pisound.service, installs the six physical button mappings in /etc/pisound.conf (previous mappings backed up), sets up a fallback NetworkManager hotspot and timer, and grants the dedicated service user only the two exact sudo power commands. Audio starts OFF, fixed hardware PCM hw:CARD=pisound,DEV=0, 48 kHz, left input/dual mono output, initial 64 x 3 and nominal ADC reference +1.14 dBu. The web interface listens on loopback port 80 and cloud login is disabled by default. Set BIND=0.0.0.0 in /etc/default/rpi-ton3k-pisound for direct LAN or hotspot access on a trusted network. This exposes the unauthenticated API, including power actions. Set CLOUD= to enable cloud login and restart the service after changes. Existing configuration can be retained during upgrades.
 
 | Gesture | Action |
 | --- | --- |

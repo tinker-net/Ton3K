@@ -1,6 +1,6 @@
 """Fixed-origin release discovery shared by controller and privileged installer."""
 import json, pathlib, re, subprocess, urllib.request
-REPO="tinker-net/RPiT3K"
+REPO="tinker-net/Ton3K"
 KEY=pathlib.Path("/usr/share/rpi-ton3k/update-public.pem")
 STATUS=pathlib.Path("/run/rpi-ton3k-update/status.json")
 INFO=pathlib.Path("/usr/lib/rpi-ton3k/rpi/build-info.json")
@@ -25,10 +25,13 @@ def candidate(info):
         assets={a["name"]:a for a in rel.get("assets",[])}
         for name,a in assets.items():
             m=pattern.fullmatch(name)
-            if not m or name+".sig" not in assets or not newer(m[1],info["version"]):continue
-            if best and not newer(m[1],best["version"]):continue
+            if not m or name+".sig" not in assets:continue
+            # GitHub asset filenames use a dot where the Debian version uses a tilde.
+            version=re.sub(r"\.(preview|practice)([0-9]+)$",r"~\1\2",m[1])
+            if not newer(version,info["version"]):continue
+            if best and not newer(version,best["version"]):continue
             base="https://github.com/"+REPO+"/releases/download/"+tag+"/"
-            best=dict(version=m[1],name=name,url=base+name,sig=base+name+".sig",package=package,arch=arch,cpu=cpu)
+            best=dict(version=version,name=name,url=base+name,sig=base+name+".sig",package=package,arch=arch,cpu=cpu)
     return best
 def check():
     if not INFO.is_file():return dict(available=False,message="Source installation: install a matching DEB first.")

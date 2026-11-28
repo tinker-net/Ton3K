@@ -1,5 +1,6 @@
-# Dedicated appliance profile. Unauthenticated API: trusted isolated LAN only.
-# Set BIND=127.0.0.1 for SSH-only access (hotspot browser access then unavailable).
-BIND=0.0.0.0
-# Set CLOUD=--disable-cloud to disable optional TONE3000 account integration.
-CLOUD=
+# Local access by default. Use an SSH tunnel from another computer.
+# Set BIND=0.0.0.0 for direct access on a trusted LAN or fallback hotspot.
+# Direct HTTP access is unauthenticated and includes power controls.
+BIND=127.0.0.1
+# Set CLOUD= to enable optional TONE3000 account integration.
+CLOUD=--disable-cloud

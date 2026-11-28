@@ -184,11 +184,14 @@ class Controller:
             return new+path[len(old):] if path==old or (kind=="folder" and path.startswith(old+"/")) else path
         presets={slot:{**preset,**{k:remap(preset[k]) for k in ("model","second","ir","ir2")}} for slot,preset in self.presets.items()}
         favorites={remap(path) for path in self.favorites}
+        appearance={path:key for path,key in self.appearance.items() if remap(path)==path}
+        appearance.update({remap(path):key for path,key in self.appearance.items() if remap(path)!=path})
         # Audio models are already loaded in memory. Do not restart audio.
         src.rename(dst)
         try:
             self.write_json(self.statefile,presets)
             self.write_json(self.favoritesfile,sorted(favorites))
+            self.write_json(self.appearancefile,appearance)
         except OSError:
             dst.rename(src)
             self.write_json(self.statefile,self.presets)
@@ -196,6 +199,7 @@ class Controller:
             raise
         self.presets=presets
         self.favorites=favorites
+        self.appearance=appearance
         return new
 
     def delete_library(self,path,kind):
@@ -218,6 +222,9 @@ class Controller:
             src.unlink()
         self.write_json(self.favoritesfile,sorted(updated))
         self.favorites=updated
+        appearance={name:key for name,key in self.appearance.items() if not contains(name)}
+        self.write_json(self.appearancefile,appearance)
+        self.appearance=appearance
 
     def amp_art_path(self,key):
         if key not in AMP_ART_KEYS: raise ValueError("Unknown amp artwork family")
