@@ -13,6 +13,7 @@ jobs:
       matrix:
         include:
           - {runner: ubuntu-24.04-arm, cpu: cortex-a76, edition: pisound, name: pisound-pi5}
+          - {runner: ubuntu-24.04-arm, cpu: cortex-a76, edition: general, name: general-pi5}
           - {runner: ubuntu-24.04-arm, cpu: '', edition: general, name: general-arm64}
           - {runner: ubuntu-24.04, cpu: '', edition: general, name: general-amd64}
     runs-on: ${{ matrix.runner }}
@@ -28,6 +29,8 @@ jobs:
           dpkg-deb --info dist/*.deb
           test "$(dpkg-deb -f dist/*.deb X-TON3K-CPU)" = "${{ matrix.cpu || 'portable' }}"
           dpkg-deb -x dist/*.deb /tmp/ton3k
+          python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["embedded"] == sys.argv[2]' \
+            /tmp/ton3k/usr/lib/rpi-ton3k/rpi/build-info.json "${{ matrix.cpu == 'cortex-a76' && 'ON' || 'OFF' }}"
           test -s /tmp/ton3k/usr/lib/rpi-ton3k/rpi/vendor/alphatab/soundfont/sonivox.sf2
           python3 /tmp/ton3k/usr/lib/rpi-ton3k/rpi/server.py --help
       - uses: actions/upload-artifact@v4
@@ -55,7 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          test "$(find . -name '*.deb' | wc -l)" -eq 3
+          test "$(find . -name '*.deb' | wc -l)" -eq 4
+          for f in *.deb; do mv -- "$f" "${f/~/.}"; done
           if [[ -n "$SIGNING_KEY" && -n "$PUBLIC_KEY" ]]; then
             umask 077
             key=$(mktemp); pub=$(mktemp)
@@ -71,4 +75,4 @@ jobs:
           fi
           sha256sum *.deb > SHA256SUMS
           tag="ton3k-experimental-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ton3K Base 0.2.1 · Preview ${GITHUB_RUN_NUMBER}" --notes "Three unified Debian 13 packages: PiSound Pi 5 (Cortex-A76, Embedded/Core), General portable ARM64 and General x86-64 (both NAM Core). Physical validation pending. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ton3K Base 0.2.1 · Preview ${GITHUB_RUN_NUMBER}" --notes "Four Debian 13 packages: PiSound Pi 5, General Pi 5 (ALSA without PiSound), General portable ARM64 and General x86-64. Both Pi 5 packages use Cortex-A76 and automatic Embedded/Core selection. The portable builds use NAM Core. Physical validation pending. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')

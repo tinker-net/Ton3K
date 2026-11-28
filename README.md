@@ -5,6 +5,7 @@ Procesador de guitarra con modelos NAM, respuestas a impulsos, efectos, presets 
 | Rama | Edición | Plataforma y uso |
 | --- | --- | --- |
 | [`base`](https://github.com/tinker-net/Ton3K/tree/base) | Base PiSound | Raspberry Pi 5 con Blokas PiSound. Control desde el navegador y funciones específicas de PiSound. |
+| [`base`](https://github.com/tinker-net/Ton3K/tree/base) | Base General para Pi 5 | Raspberry Pi 5 sin PiSound, con audio ALSA y selección automática Embedded/NAM Core. |
 | [`base`](https://github.com/tinker-net/Ton3K/tree/base) | Base General | Linux x86-64 y ARM64, con ALSA. Funciona sin escritorio y se controla desde el navegador. La compilación ARM64 genérica usa NAM Core. |
 | [`standalone`](https://github.com/tinker-net/Ton3K/tree/standalone) | Standalone | Aplicación de escritorio para Windows, macOS y Linux. Base PiSound define la interfaz, las funciones y el comportamiento de audio que debe reproducir. |
 | [`plugin`](https://github.com/tinker-net/Ton3K/tree/plugin) | Plugin | Código de la edición para DAW. Desarrollo en pausa. |
