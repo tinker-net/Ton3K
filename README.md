@@ -12,11 +12,11 @@ Procesador de guitarra con modelos NAM, respuestas a impulsos, efectos, presets 
 ## Descargas
 
 - [Releases de Ton3K](https://github.com/tinker-net/Ton3K/releases)
-- [Base PiSound y General, preview 13](https://github.com/tinker-net/RPiT3K/releases/tag/ton3k-experimental-13). Incluye el DEB PiSound para Pi 5 y los DEB General para x86-64 y ARM64 A76.
-- [Standalone Linux, preview 29](https://github.com/tinker-net/RPiT3K/releases/tag/desktop-base-preview-29) y [Standalone portátil, preview 16](https://github.com/tinker-net/RPiT3K/releases/tag/standalone-portable-preview-16). Son compilaciones del mismo commit, con DEB para Linux y ZIP/DMG para Windows y macOS.
+- [Base PiSound y General, preview 13](https://github.com/tinker-net/Ton3K/releases/tag/base-v0.2.0-preview.13). Incluye el DEB PiSound para Pi 5 y los DEB General para x86-64 y ARM64 A76.
+- [Standalone, preview 29](https://github.com/tinker-net/Ton3K/releases/tag/standalone-v0.3.0-preview.29). Incluye compilaciones del mismo commit para Linux, Windows y macOS.
 - [Standalone JUCE, preview 14](https://github.com/tinker-net/RPiT3K/releases/tag/standalone-juce-preview-14). Compilación experimental separada para Windows y macOS.
 
-Estos binarios se publicaron como versiones preliminares en el [archivo de RPiT3K](https://github.com/tinker-net/RPiT3K/releases). La paridad completa de Standalone con Base queda pendiente de validación conjunta en los tres sistemas.
+El historial de versiones anteriores está en el [archivo de RPiT3K](https://github.com/tinker-net/RPiT3K/releases). La paridad completa de Standalone con Base queda pendiente de validación conjunta en los tres sistemas.
 
 ## Guías y versiones
 
