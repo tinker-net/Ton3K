@@ -575,16 +575,17 @@ html body .knob .knob-readout input[type=text]{width:100%;max-width:84px;text-al
 @media(max-width:600px){html body .knob .knob-readout input[type=text]{font-size:9px}}
 #folderTarget{display:none!important}
 .stage:has(#practiceView:not([hidden])){overflow:auto}
-#practiceView{box-sizing:border-box;width:100%;max-width:850px;margin-inline:auto;max-height:100%;overflow:auto;padding:10px 12px;min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px;align-self:start}
+#practiceView{box-sizing:border-box;width:100%;max-width:clamp(850px,92%,1000px);margin-inline:auto;max-height:100%;overflow:auto;padding:10px 12px;min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px;align-self:start}
 #practiceView[hidden]{display:none!important}
 #practiceView h2{font-size:14px;margin:0}
 .practice-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex-shrink:0}
-.practice-row select{flex:1 1 9rem;min-width:0;max-width:100%;height:30px}
+.practice-row select{flex:1 1 9rem;min-width:0;max-width:100%;height:30px;margin:0;padding:0 10px}
+#practiceView :is(button,select){font-size:12px;line-height:normal}
 #practiceTrack,#scoreLibrary{flex:2 1 14rem}
 #practiceOutput,#scoreProfile,#scoreZoom,#scoreSpeed{flex:0 1 auto;width:auto}
 #scoreTransport label{flex-wrap:wrap}
 #scoreVolume{width:7rem;max-width:100%}
-#practiceView button{min-height:30px;padding:5px 10px;font-size:12px}
+#practiceView button{min-height:30px;padding:5px 10px}
 #practiceView button[aria-pressed=true]{color:#ffff00;border-color:#b9b900}
 #practiceView label{display:flex;align-items:center;gap:5px;font-size:11px;min-width:0}
 #practiceView input[type=range]{accent-color:#d6d600;flex:1;min-width:35px;height:16px;margin:0}
