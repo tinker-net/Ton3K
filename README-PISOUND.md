@@ -9,12 +9,12 @@ Normal sudo-enabled user, not root. Reliable power/cooling, preferably 2 GB or m
 ```sh
 sudo apt update
 sudo apt install -y git
-git clone --branch main https://github.com/tinker-net/RPiT3K.git
-cd RPiT3K
+git clone --branch base https://github.com/tinker-net/Ton3K.git
+cd Ton3K
 # If Blokas driver is not installed:
 bash rpi/install-pisound.sh --install-blokas
 # Reboot, reconnect, then:
-# cd ~/RPiT3K
+# cd ~/Ton3K
 bash rpi/install-pisound.sh
 ```
 
@@ -63,7 +63,7 @@ The experimental `rpi-ton3k-pisound` ARM64 package shares its source with the Ge
 ## Update and troubleshoot
 
 ```sh
-cd ~/RPiT3K
+cd ~/Ton3K
 sudo systemctl stop rpit3k
 git pull --ff-only origin base
 cmake --build build-rpi -j2
