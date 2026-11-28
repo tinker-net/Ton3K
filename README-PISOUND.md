@@ -92,13 +92,11 @@ Audio starts OFF after restart. Hard-refresh the browser.
 
 Manual pedal and amplifier appearance assignments are saved on the controller in `appearance.json`, keyed by capture library path. Existing browser assignments are imported when the browser reconnects (server choices take priority). Automatic is an explicit saved choice. No audio restart is required to change appearance.
 
-## Development preview
+## Practice Mode
 
-Practice Mode replaces the amp view without changing the guitar chain. Separate practice-tracks directory; imports up to 256 MiB per track; HTTP range streaming to browser audio (not PiSound mixing). Browser-dependent codec and pitch-preserving playback rate. Space starts playback and toggles pause/resume. The dedicated Stop control returns to the selected reference point. A/B loop uses browser time events, not sample-accurate. No waveform, pitch shifting, recording, or MIDI yet. Smart names are reversible display-only filename expansions; unknown tokens preserved, original path retained. No persistent metadata index yet.
+Practice replaces the amp view while the guitar chain remains active. You can import tracks up to 256 MiB each and select Device or Browser playback.
 
-Offline backup: stop rpit3k.service, run as data owner `python3 rpi/data_backup.py backup ~/ton3k-backup.tar.gz`, restart service. Restore with `python3 rpi/data_backup.py restore ~/ton3k-backup.tar.gz` while service stopped; previous data retained. Includes all user data, not OS configuration or binaries. Do not migrate to DEB without checking data path.
-
-### Native Practice Mode (experimental)
+### Device playback
 Install `ffmpeg` (includes ffprobe; needs rubberband filter for pitch shifting). Rebuild native engine. Stereo decoded audio feeds a bounded nonblocking pipe and mixes after guitar FX and metronome. Waveform generated on demand and cached as 1200 peaks on disk. Speed .5–1.5, pitch ±12 semitones. Control changes restart decoder at estimated position; timing and A/B loops are not sample-accurate. No whole-track PCM buffer. Audio must be ON; tuner and engine stop stop playback. Browser sends controls only. Hardware xrun/latency validation pending.
 
 ### Practice resource isolation
@@ -107,7 +105,7 @@ On Linux with at least four allowed CPUs, the realtime engine thread is pinned t
 The Space key now toggles play/pause/resume; the separate Stop button returns to the selected waveform reference. Pause position is estimated from transport polling, not sample-accurate.
 
 ### Practice transport controls
-Space play/pause/resume; Enter restart from selected reference; period stop; U clear selection; Home beginning; Left/Right jump 5 seconds (Shift 1 second); L loop. Drag waveform to select a loop, drag edges to adjust or inside to move; click/double-click to clear selection and place reference. Ctrl/Cmd-wheel or +/- zoom, pan slider scrolls visible range. Waveform remains the cached 1200-point envelope, so zoom enlarges existing data rather than adding sample detail. Transport timing remains approximate; changes may restart FFmpeg. Inspired by https://www.seventhstring.com/xscribe/faq3.html, with Space intentionally configured for resume.
+With focus outside the controls, Space plays, pauses or resumes; Enter restarts from selected reference; period stop; U clear selection; Home beginning; Left/Right jump 5 seconds (Shift 1 second); L loop. Drag waveform to select a loop, drag edges to adjust or inside to move; click/double-click to clear selection and place reference. Ctrl/Cmd-wheel or +/- zoom, pan slider scrolls visible range. Waveform remains the cached 1200-point envelope, so zoom enlarges existing data rather than adding sample detail. Transport timing remains approximate; changes may restart FFmpeg. Inspired by https://www.seventhstring.com/xscribe/faq3.html, with Space intentionally configured for resume.
 
 ### Smart Library model recognition
 Catalog identities take precedence over incidental pedal words in amp captures. BLBM, BFBM and TWBM identify distinct Bassman variants. Unknown artwork uses existing family or generic fallback. Original files unchanged. Model codes and EQ terminology based on https://amalgamcaptures.com/how-it-works/ and the published amp catalog. Manual appearance overrides remain authoritative.

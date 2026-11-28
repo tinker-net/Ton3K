@@ -13,7 +13,7 @@ Procesador de guitarra con modelos NAM, respuestas a impulsos, efectos, presets 
 ## Descargas
 
 - [Releases de Ton3K](https://github.com/tinker-net/Ton3K/releases)
-- [Base PiSound y General, 0.2.1 preview 4](https://github.com/tinker-net/Ton3K/releases/tag/ton3k-experimental-4). Incluye PiSound para Pi 5 y tres paquetes General para Pi 5 sin PiSound, ARM64 genérico y x86-64.
+- [Base PiSound y General, 0.2.1 preview 7](https://github.com/tinker-net/Ton3K/releases/tag/ton3k-experimental-7). Incluye PiSound para Pi 5 y tres paquetes General para Pi 5 sin PiSound, ARM64 genérico y x86-64.
 - [Standalone, preview 29](https://github.com/tinker-net/Ton3K/releases/tag/standalone-v0.3.0-preview.29). Incluye compilaciones del mismo commit para Linux, Windows y macOS.
 - [Standalone JUCE, preview 14](https://github.com/tinker-net/RPiT3K/releases/tag/standalone-juce-preview-14). Compilación experimental separada para Windows y macOS.
 
