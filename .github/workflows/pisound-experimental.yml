@@ -13,7 +13,7 @@ jobs:
       matrix:
         include:
           - {runner: ubuntu-24.04-arm, cpu: cortex-a76, edition: pisound, name: pisound-pi5}
-          - {runner: ubuntu-24.04-arm, cpu: cortex-a76, edition: general, name: general-arm64}
+          - {runner: ubuntu-24.04-arm, cpu: '', edition: general, name: general-arm64}
           - {runner: ubuntu-24.04, cpu: '', edition: general, name: general-amd64}
     runs-on: ${{ matrix.runner }}
     container: debian:trixie
@@ -23,9 +23,10 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - env:
           TON3K_UPDATE_PUBLIC_KEY: ${{ vars.TON3K_UPDATE_PUBLIC_KEY }}
-        run: bash packaging/build-deb.sh "0.2.0~practice${GITHUB_RUN_NUMBER}" "${{ matrix.cpu }}" "${{ matrix.edition }}"
+        run: bash packaging/build-deb.sh "0.2.1~preview${GITHUB_RUN_NUMBER}" "${{ matrix.cpu }}" "${{ matrix.edition }}"
       - run: |
           dpkg-deb --info dist/*.deb
+          test "$(dpkg-deb -f dist/*.deb X-TON3K-CPU)" = "${{ matrix.cpu || 'portable' }}"
           dpkg-deb -x dist/*.deb /tmp/ton3k
           test -s /tmp/ton3k/usr/lib/rpi-ton3k/rpi/vendor/alphatab/soundfont/sonivox.sf2
           python3 /tmp/ton3k/usr/lib/rpi-ton3k/rpi/server.py --help
@@ -70,4 +71,4 @@ jobs:
           fi
           sha256sum *.deb > SHA256SUMS
           tag="ton3k-experimental-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "TON3K experimental ${GITHUB_RUN_NUMBER}" --notes "Three unified Debian 13 packages: PiSound Pi 5 and General ARM64 (Cortex-A76, Embedded/Core), General x86-64 (Core). Physical validation pending. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ton3K Base 0.2.1 · Preview ${GITHUB_RUN_NUMBER}" --notes "Three unified Debian 13 packages: PiSound Pi 5 (Cortex-A76, Embedded/Core), General portable ARM64 and General x86-64 (both NAM Core). Physical validation pending. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')

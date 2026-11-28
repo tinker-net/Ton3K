@@ -9,7 +9,7 @@ edition="${3:-general}"
 arch="$(dpkg --print-architecture)"
 case "$arch:$cpu:$edition" in
  arm64:cortex-a76:pisound) source_ref="${RPIT3K_SOURCE_REF:-$(git rev-parse HEAD)}"; package=rpi-ton3k-pisound ;;
- arm64:cortex-a76:general|amd64::general)
+ arm64:cortex-a76:general|arm64::general|amd64::general)
   source_ref="${RPIT3K_SOURCE_REF:-$(git rev-parse HEAD)}"; package=rpi-ton3k ;;
  *) echo "Unsupported architecture/CPU/edition"; exit 1 ;;
 esac

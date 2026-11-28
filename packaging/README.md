@@ -5,13 +5,13 @@ Debian 13 / Raspberry Pi OS Trixie 64-bit. Experimental until hardware acceptanc
 | Edition | Target | Default backend | Hardware validation |
 | --- | --- | --- | --- |
 | PiSound | Pi 5 / Cortex-A76 | Embedded + NAM Core | Reference hardware; new DEB and Practice/GP acceptance pending |
-| General | ARM64 / Cortex-A76 | Embedded + NAM Core | Pending |
+| General | ARM64 (portable) | NAM Core | Pending |
 | General | AMD64 / x86-64 | NAM Core | Maintainer intends to test later; no scheduled date |
 
 
 Install only one variant. Packages conflict with each other and share application installation paths; data directories are separate. Stop AND disable any existing source service before installation. No automatic migration, no bundled personal captures, passwords, tokens or presets.
 
-Both editions build the same checked-out revision (or explicit RPIT3K_SOURCE_REF), with pinned NAM Core and Embedded v2.0.0 plus Core on both ARM64 profiles; Core on x86-64. Both editions include the actual native engine, shared DaisySP library/source, Python modules, web UI and license notices. Build runs CTest, production bypass verification and Hi-Z regression. The staged binary is also verified. Generic package CI installs/reinstalls/removes in a container. Pisound CI verifies extracted contents, scripts and executable offline; this is not a physical installation test. Releases remain prereleases.
+Both editions build the same checked-out revision (or explicit RPIT3K_SOURCE_REF), with pinned NAM Core. PiSound adds Embedded v2.0.0 on Cortex-A76. Both editions include the actual native engine, shared DaisySP library/source, Python modules, web UI and license notices. Build runs CTest, production bypass verification and Hi-Z regression. The staged binary is also verified. Generic package CI installs/reinstalls/removes in a container. Pisound CI verifies extracted contents, scripts and executable offline; this is not a physical installation test. Releases remain prereleases.
 
 ## Dedicated PiSound package
 
@@ -49,14 +49,13 @@ Install a single CPU variant. No Pisound driver dependency, button mapping/helpe
 From the base branch with git, build-essential, cmake, libasound2-dev, python3, npm, dpkg-dev and ca-certificates:
 
     bash packaging/build-deb.sh 0.1.0~preview1 cortex-a76 pisound
-    bash packaging/build-deb.sh 0.1.0~preview1 cortex-a76 general
-    # On x86-64:
+    # General on ARM64 or x86-64:
     bash packaging/build-deb.sh 0.1.0~preview1 '' general
 
-ARM64 requires Cortex-A76-compatible hardware. Both ARM64 profiles automatically select Embedded for compatible A2 models and Core otherwise.
+The portable ARM64 build uses the baseline AArch64 target and NAM Core. PiSound requires Cortex-A76-compatible hardware and selects Embedded for compatible A2 models with NAM Core fallback.
 
 
-[Build artifacts](https://github.com/tinker-net/RPiT3K/actions/workflows/pisound-experimental.yml) · [Prereleases](https://github.com/tinker-net/RPiT3K/releases) · [Pisound source guide](https://github.com/tinker-net/RPiT3K/blob/base/README-PISOUND.md).
+[Build artifacts](https://github.com/tinker-net/Ton3K/actions/workflows/pisound-experimental.yml) · [Prereleases](https://github.com/tinker-net/Ton3K/releases) · [Pisound source guide](https://github.com/tinker-net/Ton3K/blob/base/README-PISOUND.md).
 
 ## Current shared controls and library
 
