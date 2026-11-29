@@ -11,6 +11,7 @@ Procesador de guitarra con modelos NAM, respuestas a impulsos, efectos, presets 
 ## Descargas
 
 - [Releases de Ton3K](https://github.com/tinker-net/Ton3K/releases)
+- [Base 0.60 Beta 3](https://github.com/tinker-net/Ton3K/releases/tag/base-v0.60-beta.3)
 - [Base 0.60 Beta 2](https://github.com/tinker-net/Ton3K/releases/tag/base-v0.60-beta.2)
 - [Base 0.60 Beta 1](https://github.com/tinker-net/Ton3K/releases/tag/base-v0.60-beta.1)
 - [Base 0.51 Beta 1](https://github.com/tinker-net/Ton3K/releases/tag/base-v0.51-beta.1)

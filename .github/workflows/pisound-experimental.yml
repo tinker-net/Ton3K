@@ -100,6 +100,8 @@ jobs:
               notes="Prevents stale preset writes, waits for ALSA before activating audio, and requires authentication for direct network access. PiSound was tested on a Pi 5 at 64 × 3 before these changes. "
             elif [[ "$GITHUB_REF_NAME" == base-v0.60-beta.2 ]]; then
               notes="Visual metronome with numbered beats and an accented first beat. The display follows the sample clock on Device and the Web Audio clock on Browser. "
+            elif [[ "$GITHUB_REF_NAME" == base-v0.60-beta.3 ]]; then
+              notes="The metronome and its controls are integrated into the bottom panel. Standard Base LAN and hotspot installations no longer prompt for credentials. "
             fi
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${release_args[@]}" --prerelease --title "$title" --notes "${notes}Four Debian 13 packages: PiSound Pi 5, General Pi 5 (ALSA without PiSound), General portable ARM64 and General x86-64. Both Pi 5 packages use Cortex-A76 and automatic Embedded/Core selection. The portable builds use NAM Core. This package build still needs acceptance testing on the target Pi. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')

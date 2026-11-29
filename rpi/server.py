@@ -738,8 +738,6 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def authorized(self):
-        local=ipaddress.ip_address(self.client_address[0]).is_loopback
-        no_local_auth=getattr(self.server,"no_local_auth",False)
         host=self.headers.get("Host","").lower()
         port=self.server.server_port
         address=ipaddress.ip_address(self.server.server_address[0])
@@ -752,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
         if address.is_loopback and host not in local_hosts:
             self.send(403,dict(error="Invalid Host; use localhost or 127.0.0.1"))
             return False
-        if self.server.password is None or (local and no_local_auth and host in local_hosts):
+        if self.server.password is None:
             return True
         expected="Basic "+base64.b64encode((self.server.username+":"+self.server.password).encode()).decode()
         if hmac.compare_digest(self.headers.get("Authorization",""),expected):
@@ -1198,22 +1196,21 @@ def main():
     p.add_argument("--port",type=int,default=8080)
     p.add_argument("--device",default="hw:pisound,0")
     p.add_argument("--data",default="~/.local/share/rpit3k")
-    p.add_argument("--no-auth",action="store_true",help="Skip authentication for loopback access only")
+    p.add_argument("--no-auth",action="store_true",help="Skip authentication on the configured bind address")
     p.add_argument("--autostart",action="store_true",help="Deprecated; audio always starts stopped")
     p.add_argument("--disable-cloud",action="store_true")
     a=p.parse_args()
     c=Controller(a)
     bind=socket.gethostbyname(a.bind)
-    password=None if a.no_auth and ipaddress.ip_address(bind).is_loopback else http_password(c.data)
+    password=None if a.no_auth else http_password(c.data)
     server=ThreadingHTTPServer((bind,a.port),Handler)
     server.controller=c
     server.maintenance_condition=threading.Lock()
     server.maintenance=False
     server.requests_active=0
     server.password=password
-    server.no_local_auth=a.no_auth
     server.username=os.getenv("RPIT3K_USERNAME","rpit3k")
-    print(f"RPiT3K http://{a.bind}:{a.port}  "+("loopback only" if password is None else f"authenticated network access; user={server.username}"),flush=True)
+    print(f"RPiT3K http://{a.bind}:{a.port}  "+("no authentication" if password is None else f"authenticated access; user={server.username}"),flush=True)
     if password and not os.getenv("RPIT3K_PASSWORD"):
         print("HTTP password file: "+str(c.data.with_name(c.data.name+"-http-password")),flush=True)
     # Always boot silently, including existing service units with --autostart.

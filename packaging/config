@@ -1,5 +1,5 @@
 # Loopback only by default; use SSH port forwarding for remote access.
-# Changing BIND to 0.0.0.0 requires authentication for network clients.
+# Changing BIND to 0.0.0.0 permits unauthenticated clients on the local network.
 BIND=127.0.0.1
 PORT=8080
 PCM=default

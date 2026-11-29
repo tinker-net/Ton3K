@@ -69,15 +69,17 @@ class ControllerStartTest(unittest.TestCase):
 
 
 class NetworkAuthorizationTest(unittest.TestCase):
-    def test_loopback_button_remains_available_and_lan_has_a_challenge(self):
+    def test_no_auth_allows_lan_and_configured_auth_challenges(self):
         handler = server.Handler.__new__(server.Handler)
         handler.server = SimpleNamespace(server_address=("0.0.0.0", 80), server_port=80,
-                                          password="test-password", username="rpit3k", no_local_auth=True)
+                                          password=None, username="rpit3k")
         handler.headers = {"Host": "127.0.0.1"}
         handler.client_address = ("127.0.0.1", 20000)
         self.assertTrue(handler.authorized())
         handler.headers = {"Host": "192.0.2.1"}
         handler.client_address = ("192.0.2.2", 20000)
+        self.assertTrue(handler.authorized())
+        handler.server.password = "test-password"
         handler.wfile = io.BytesIO()
         handler.request_version = "HTTP/1.1"
         handler.requestline = "GET /"

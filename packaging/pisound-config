@@ -1,6 +1,6 @@
 # Local access by default. Use an SSH tunnel from another computer.
 # Set BIND=0.0.0.0 for direct access on a trusted LAN or fallback hotspot.
-# Direct HTTP access uses user rpit3k and the generated data-http-password file.
+# Direct HTTP access is unauthenticated, including power controls.
 BIND=127.0.0.1
 # Set CLOUD= to enable optional TONE3000 account integration.
 CLOUD=--disable-cloud
