@@ -75,7 +75,8 @@ def stage_application(stage):
 
 def freeze(stage):
     args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
-            "--windowed", "--name", "Ton3K", "--paths", str(ROOT/"rpi")]
+            "--windowed", "--name", "Ton3K", "--paths", str(ROOT/"rpi"),
+            "--runtime-hook", str(ROOT/"desktop/frozen_logging.py")]
     if MAC:
         args.extend(("--osx-bundle-identifier", "net.tinker.ton3k"))
     for name in ("rpi", "build-rpi", "bin", "licenses"):
@@ -86,13 +87,17 @@ def freeze(stage):
 def smoke(executable):
     with tempfile.TemporaryDirectory(prefix="ton3k-smoke-") as data:
         runner = ["xvfb-run", "-a"] if not (MAC or WINDOWS) else []
+        diagnostic=Path(data)/"startup.log"
+        env={**os.environ, "TON3K_SMOKE_LOG": str(diagnostic)}
+        if runner:
+            env["QT_DEBUG_PLUGINS"]="1"
         try:
             command(*runner, str(executable), "--smoke-test", "--data", data, timeout=75,
-                    env={**os.environ, "QT_DEBUG_PLUGINS": "1"} if runner else None)
+                    env=env)
         finally:
-            log = Path(data)/"desktop.log"
-            if log.exists():
-                print(log.read_text(errors="replace"), flush=True)
+            for log in (diagnostic, Path(data)/"desktop.log"):
+                if log.exists():
+                    print(log.read_text(errors="replace"), flush=True)
 
 
 def distribute(output):

@@ -7,8 +7,8 @@ def background_command(args):
     cpus=sorted(os.sched_getaffinity(0)) if hasattr(os,"sched_getaffinity") else []
     if len(cpus)>=4 and shutil.which("taskset") and os.getenv("RPIT3K_AUDIO_AFFINITY","1")!="0":
         prefix+=["taskset","-c",",".join(map(str,cpus[:-1]))]
-    if shutil.which("nice"):prefix+=["nice","-n","10"]
-    if shutil.which("ionice"):prefix+=["ionice","-c","2","-n","7"]
+    if os.name!="nt" and shutil.which("nice"):prefix+=["nice","-n","10"]
+    if os.name!="nt" and shutil.which("ionice"):prefix+=["ionice","-c","2","-n","7"]
     return prefix+args
 
 def ffmpeg():
@@ -18,7 +18,7 @@ def ffmpeg():
 
 def duration(path):
     ffmpeg()
-    n=float(subprocess.check_output(background_command(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)]),text=True,timeout=20))
+    n=float(subprocess.check_output(background_command(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)]),text=True,timeout=20,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)))
     if not math.isfinite(n) or not 0<n<=7200:raise ValueError("Track duration unsupported")
     return n
 
@@ -30,7 +30,7 @@ def waveform(path,cache):
     if dest.is_file():return json.loads(dest.read_text())
     seconds=duration(path)
     # Decode at low rate; bounded peak envelope, not a whole-song PCM allocation.
-    proc=subprocess.Popen(background_command([ffmpeg(),"-nostdin","-v","error","-threads","1","-filter_threads","1","-i",str(path),"-vn","-ac","1","-ar","4000","-f","s16le","pipe:1"]),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    proc=subprocess.Popen(background_command([ffmpeg(),"-nostdin","-v","error","-threads","1","-filter_threads","1","-i",str(path),"-vn","-ac","1","-ar","4000","-f","s16le","pipe:1"]),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
     peaks=[0]*1200; pos=0
     try:
         while True:
@@ -85,7 +85,7 @@ class Practice:
         if filters:args+=["-af",",".join(filters)]
         args+=["-f","f32le","pipe:1"]
         # FFmpeg runs at ordinary priority; pipe backpressure limits memory.
-        self.decoder=subprocess.Popen(background_command(args),stdout=engine.practice_write,stderr=subprocess.DEVNULL)
+        self.decoder=subprocess.Popen(background_command(args),stdout=engine.practice_write,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         engine.stdin.write(f"PRACTICE 1 {volume}\n");engine.stdin.flush()
         self.started=time.monotonic()
     def status(self):

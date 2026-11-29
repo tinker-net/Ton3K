@@ -119,6 +119,10 @@ class LocalPage(QWebEnginePage):
             QDesktopServices.openUrl(url)
         return False
 
+    def javaScriptConsoleMessage(self, level, message, line, source):
+        if level == self.JavaScriptConsoleMessageLevel.ErrorMessageLevel:
+            logging.error("Web view: %s (line %s)", message, line)
+
     def createWindow(self, _kind):
         return LocalPage(self.window, self.profile())
 
@@ -141,6 +145,7 @@ def run(app, session, app_dir, smoke):
     window = MainWindow(session, app_dir)
     if smoke:
         def ready(ok):
+            logging.info("Web view reported loadFinished=%s", ok)
             if not ok:
                 app.exit(1)
                 return

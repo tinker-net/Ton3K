@@ -39,6 +39,20 @@ class DesktopController(base.Controller):
         if not self.settingsfile.exists():
             self.settings.update(buffer=256, reference_dbu=None)
 
+    def telemetry(self):
+        report = super().telemetry()
+        if sys.platform.startswith("linux"):
+            return report
+        import psutil
+        sample = psutil.cpu_times()
+        total = sum(sample)
+        active = total - sample.idle
+        previous = self.cpu_prev
+        if previous is not None and total > previous[0]:
+            report["cpu"] = round(100 * (active - previous[1]) / (total - previous[0]), 1)
+        self.cpu_prev = (total, active)
+        return report
+
     launch_audio = staticmethod(launch_engine)
     audio_pipe_readable = staticmethod(readable)
 
