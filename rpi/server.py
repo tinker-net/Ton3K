@@ -707,7 +707,13 @@ class Handler(BaseHTTPRequestHandler):
         return data
 
     def score_path(self,name):
-        if not isinstance(name,str) or not NAME.fullmatch(name) or name.startswith(".") or Path(name).suffix.lower() not in (".gp",".gp3",".gp4",".gp5",".gpx"):
+        if (
+            not isinstance(name, str)
+            or name.startswith(".")
+            or any(char in "/\\" or ord(char) < 32 or ord(char) == 127 or 0xD800 <= ord(char) <= 0xDFFF for char in name)
+            or len(name.encode("utf-8")) > 255
+            or Path(name).suffix.lower() not in (".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".gp8")
+        ):
             raise ValueError("Invalid score filename")
         root=self.server.controller.data/"practice-scores"
         if root.is_symlink():raise ValueError("Invalid score directory")
