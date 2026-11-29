@@ -72,8 +72,10 @@ class Controller:
     def __init__(self, args):
         self.args = args
         self.data = Path(args.data).expanduser().resolve()
-        self.library = self.data / "library"
-        self.library.mkdir(parents=True, exist_ok=True)
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.library = getattr(args,"library_root",self.data/"library")
+        if self.library == self.data/"library":
+            self.library.mkdir(exist_ok=True)
         self.statefile = self.data / "presets.json"
         self.lock = threading.RLock()
         self.cloud = ToneCloud(self)
@@ -1018,16 +1020,30 @@ class Handler(BaseHTTPRequestHandler):
                     model=json.loads(path.read_text())
                 self.send(200,capture_info(model))
                 return
+            if u.path=="/api/pedal-state":
+                v=json.loads(self.body(4096))
+                slot,enabled=v.get("slot"),v.get("enabled")
+                if type(enabled) is not bool: raise ValueError("Invalid pedal state")
+                with c.lock:
+                    if slot not in c.presets: raise ValueError("Invalid preset")
+                    preset=c.validate(dict(c.presets[slot],nam1_enabled=enabled))
+                    if c.proc and c.proc.poll() is None and c.active==slot:
+                        c.proc.stdin.write(f"STOMP {int(enabled)}\n")
+                        c.proc.stdin.flush()
+                    c.save(slot,preset)
+                    self.send(200,c.status())
+                return
             if u.path=="/api/calibrate":
                 v=json.loads(self.body(65536))
-                slim=v.get("slim",1)
-                if not valid_number(slim,0,1): raise ValueError("Invalid quality selection")
                 with c.lock:
+                    preset=c.presets.get(v.get("slot"))
+                    if not preset or not preset["second"].lower().endswith(".nam"):
+                        raise ValueError("Select a NAM in the Amplifier slot (NAM 2).")
                     ref=c.settings.get("reference_dbu")
-                    path=c.file(v["model"],(".nam",))
+                    path=c.file(preset["second"],(".nam",))
                     if path.stat().st_size>LIMIT: raise ValueError("Model too large")
-                    model=json.loads(path.read_text())
-                    self.send(200,calibration(model,ref,slim))
+                    model=json.loads(path.read_text(encoding="utf-8"))
+                    self.send(200,calibration(model,ref,preset["slim2"]))
                 return
             if u.path.startswith('/api/tone3000/'):
                 if c.args.disable_cloud:

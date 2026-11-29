@@ -1,7 +1,7 @@
 name: Ton3K Standalone 0.51
 on:
   push:
-    branches: [standalone-051]
+    branches: [standalone]
     paths: ['desktop/**', 'rpi/**', '.github/workflows/standalone-desktop.yml']
   workflow_dispatch:
 concurrency:

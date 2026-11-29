@@ -8,6 +8,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import time
 from threading import Condition, Thread
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -19,6 +20,8 @@ import server as base
 from ipc import launch_engine, readable
 from practice import ffmpeg
 
+TRACK_EXTENSIONS = (".wav", ".mp3", ".flac", ".m4a", ".ogg")
+SCORE_EXTENSIONS = (".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".gp8")
 RELEASES = "https://github.com/tinker-net/Ton3K/releases"
 base.ROOT = ROOT
 
@@ -36,8 +39,88 @@ def user_data():
 class DesktopController(base.Controller):
     def __init__(self, args):
         super().__init__(args)
+        self.media_snapshot = None
         if not self.settingsfile.exists():
             self.settings.update(buffer=256, reference_dbu=None)
+
+    def select_library(self, folder):
+        folder = Path(folder).resolve(strict=True)
+        if not folder.is_dir():
+            raise ValueError("Choose an existing folder.")
+        if self.proc and self.proc.poll() is None:
+            raise ValueError("Turn audio off before changing the library folder.")
+        self.write_json(self.args.library_file, str(folder))
+        self.args.library_root = folder
+        self.library = folder
+        self.media_snapshot = None
+
+    def folder(self, name):
+        if not isinstance(name, str) or len(name) > 4096:
+            raise ValueError("Invalid library path")
+        if not name:
+            return self.library
+        path = self.library
+        for part in name.split("/"):
+            if not part or part.startswith(".") or any(c in "\\:" or not c.isprintable() for c in part):
+                raise ValueError("Invalid library path")
+            path = path / part
+            if path.is_symlink():
+                raise ValueError("Library links are not followed")
+        if not path.resolve().is_relative_to(self.library):
+            raise ValueError("Outside the library folder")
+        return path
+
+    def file(self, name, extensions):
+        path = self.folder(name)
+        if path.suffix.lower() not in extensions:
+            raise ValueError("Unsupported file format")
+        return path
+
+    def media_index(self):
+        now = time.monotonic()
+        if self.media_snapshot and now - self.media_snapshot[0] < 3:
+            return self.media_snapshot[1:]
+        folders, files = [], []
+        for root, dirs, names in os.walk(self.library, followlinks=False):
+            allowed = []
+            for name in dirs:
+                relative = (Path(root)/name).relative_to(self.library).as_posix()
+                try:
+                    self.folder(relative)
+                except (OSError, ValueError):
+                    continue
+                allowed.append(name)
+                folders.append(relative)
+            dirs[:] = allowed
+            for name in names:
+                path = Path(root)/name
+                if name.startswith(".") or path.is_symlink() or path.suffix.lower() not in (".nam", *TRACK_EXTENSIONS, *SCORE_EXTENSIONS):
+                    continue
+                relative = path.relative_to(self.library).as_posix()
+                try:
+                    if self.file(relative, (path.suffix.lower(),)).is_file():
+                        files.append(relative)
+                except (OSError, ValueError):
+                    continue
+        self.media_snapshot = (now, sorted(folders,key=str.casefold), sorted(files,key=str.casefold))
+        return self.media_snapshot[1:]
+
+    def library_folders(self):
+        return self.media_index()[0]
+
+    def media_files(self, extensions):
+        return [name for name in self.media_index()[1] if Path(name).suffix.lower() in extensions]
+
+    def library_files(self):
+        return self.media_files((".nam", ".wav"))
+
+    def validate(self, preset):
+        preset = super().validate(preset)
+        preset["hiz"] = 0
+        return preset
+
+    def command(self, preset):
+        return super().command(self.validate(preset))
 
     def telemetry(self):
         report = super().telemetry()
@@ -87,8 +170,24 @@ class DesktopController(base.Controller):
 
 
 class DesktopHandler(base.Handler):
+    def score_path(self, name):
+        return self.server.controller.file(name, SCORE_EXTENSIONS)
+
+    def practice_path(self, name):
+        return self.server.controller.file(name, TRACK_EXTENSIONS)
+
     def handle_get(self):
-        if urlsplit(self.path).path == "/api/update/check":
+        path = urlsplit(self.path).path
+        if path in ("/api/practice", "/api/scores", "/favicon.ico"):
+            if not self.authorized():
+                return
+            if path == "/favicon.ico":
+                self.send(200, (ROOT/"rpi/ton3k.svg").read_bytes(), "image/svg+xml")
+            else:
+                extensions = TRACK_EXTENSIONS if path == "/api/practice" else SCORE_EXTENSIONS
+                self.send(200, dict(files=self.server.controller.media_files(extensions)))
+            return
+        if path == "/api/update/check":
             if self.authorized():
                 self.send(200, dict(available=False, message="Install desktop updates from the Releases page.",
                                     releases=RELEASES))
@@ -96,7 +195,9 @@ class DesktopHandler(base.Handler):
         super().handle_get()
 
     def handle_post(self):
-        if urlsplit(self.path).path in ("/api/update/install", "/api/poweroff", "/api/reboot"):
+        if urlsplit(self.path).path in ("/api/update/install", "/api/poweroff", "/api/reboot",
+                                          "/api/upload", "/api/practice/import", "/api/scores/import",
+                                          "/api/move", "/api/rename", "/api/delete", "/api/folder"):
             if self.authorized():
                 self.send(403, dict(error="This action belongs to the operating system on desktop."))
             return
@@ -109,7 +210,17 @@ def desktop_session(data, app_dir, device=None):
     current = device or (json.loads(device_file.read_text()) if device_file.is_file() else "default")
     port_file = app_dir / "local-port.json"
     port = json.loads(port_file.read_text()) if port_file.is_file() else 0
-    args = SimpleNamespace(data=str(data), device=current, device_file=device_file, disable_cloud=False)
+    library_file = app_dir / "library.json"
+    if library_file.is_file():
+        library_root = Path(json.loads(library_file.read_text())).resolve()
+    elif (data/"library").is_dir():
+        library_root = (data/"library").resolve()
+    else:
+        library_root = (Path.home()/"Music").resolve()
+        if not library_root.is_dir():
+            library_root = (data/"library").resolve()
+    args = SimpleNamespace(data=str(data), device=current, device_file=device_file, disable_cloud=False,
+                           library_root=library_root, library_file=library_file)
     os.environ.pop("RPIT3K_ENABLE_POWEROFF", None)
     with base.ThreadingHTTPServer(("127.0.0.1", port), DesktopHandler) as server:
         server.controller = DesktopController(args)
@@ -159,7 +270,7 @@ def main():
                             "-t", "0.1", "-af", "rubberband=tempo=0.8:pitch=1.2", "-f", "null", "-"],
                            check=True, timeout=15)
         with desktop_session(app_dir/"data", app_dir, options.device) as session:
-            return run(application, session, app_dir, options.smoke_test)
+            return run(application, session, app_dir, ROOT, options.smoke_test)
     except (OSError, subprocess.SubprocessError) as error:
         logging.exception("Desktop launch failed")
         if not options.smoke_test:

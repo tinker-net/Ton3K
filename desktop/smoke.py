@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import wave
 
@@ -43,19 +44,43 @@ def run(parent):
             writer.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
             writer.writeframes(bytes(4800*2))
         body = track.getvalue()
-        request(session, "/api/practice/import?name=Smoke.wav", body)
-        waveform = json.loads(request(session, "/api/practice/waveform?name=Smoke.wav"))
+        library = parent/"Existing Music"
+        media = library/"Practice files"
+        media.mkdir(parents=True)
+        track_path = media/"Smoke #1.wav"
+        track_path.write_bytes(body)
+        score_path = media/"Song.gp"
+        score_path.write_bytes(b"score fixture")
+        for name, level in (("pedal.nam", -17), ("amplifier.nam", -6)):
+            (library/name).write_text(json.dumps(dict(metadata=dict(input_level_dbu=level))))
+        session.controller.select_library(library)
+        assert b"<svg" in request(session, "/favicon.ico")
+        assert json.loads(request(session, "/api/scores"))["files"] == ["Practice files/Song.gp"]
+        name = track_path.relative_to(library).as_posix()
+        waveform = json.loads(request(session, "/api/practice/waveform?"+urlencode(dict(name=name))))
         assert len(waveform["peaks"]) == 1200
+        slot = status["settings"]["last"]
+        enabled = status["presets"][slot]["nam1_enabled"]
+        pedal = json.loads(request(session, "/api/pedal-state", json.dumps(dict(slot=slot, enabled=not enabled)).encode()))
+        assert pedal["presets"][slot]["nam1_enabled"] is not enabled
+        preset = dict(pedal["presets"][slot], model="pedal.nam", second="amplifier.nam", hiz=1)
+        edited = json.loads(request(session, "/api/edit", json.dumps(dict(slot=slot, preset=preset)).encode()))
+        assert edited["presets"][slot]["hiz"] == 0
+        result = json.loads(request(session, "/api/calibrate", json.dumps(dict(slot=slot, model="pedal.nam")).encode()))
+        assert result["model_dbu"] == -6
         backup = request(session, "/api/backup/export", b"")
-        (parent/"data/practice-tracks/Smoke.wav").unlink()
+        request(session, "/api/pedal-state", json.dumps(dict(slot=slot, enabled=enabled)).encode())
         request(session, "/api/backup/restore", backup, **{"X-TON3K-Restore": "replace"})
-        assert (parent/"data/practice-tracks/Smoke.wav").read_bytes() == body
+        assert track_path.read_bytes() == body
         assert isinstance(session.controller, DesktopController)
-        assert json.loads(request(session, "/api/status"))["running"] is False
+        restored = json.loads(request(session, "/api/status"))
+        assert restored["running"] is False
+        assert restored["presets"][slot]["nam1_enabled"] is not enabled
     with desktop_session(parent/"data", parent) as session:
         assert session.server_port == port
         assert session.password != baseline
-        assert json.loads(request(session, "/api/practice"))["files"] == ["Smoke.wav"]
+        assert json.loads(request(session, "/api/practice"))["files"] == [name]
+
 
 
 if __name__ == "__main__":

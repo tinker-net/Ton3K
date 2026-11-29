@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices, QIcon
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
                               QFileDialog, QFormLayout, QMainWindow, QMessageBox)
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -14,10 +14,12 @@ from shiboken6 import delete
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, session, app_dir):
+    def __init__(self, session, app_dir, root):
         super().__init__()
         self.session = session
         self.setWindowTitle("Ton3K Standalone")
+        self.setWindowIcon(QIcon(str(root/"rpi/ton3k.svg")))
+        self.setStyleSheet("QMainWindow { background: #151517; }")
         self.resize(1280, 820)
         self.origin = QUrl(f"http://127.0.0.1:{session.server_port}/")
         self.profile = QWebEngineProfile("Ton3K", self)
@@ -25,12 +27,16 @@ class MainWindow(QMainWindow):
         self.profile.setCachePath(str(app_dir/"cache"))
         self.view = QWebEngineView(self)
         self.page = LocalPage(self, self.profile)
+        self.page.setBackgroundColor(QColor("#151517"))
+        self.view.setContentsMargins(0, 0, 0, 0)
         self.page.authenticationRequired.connect(self.authenticate)
         self.page.renderProcessTerminated.connect(
             lambda status, code: logging.error("Renderer stopped: %s (%s)", status, code))
         self.view.setPage(self.page)
         self.profile.downloadRequested.connect(self.save_download)
         self.setCentralWidget(self.view)
+        library_action = self.menuBar().addMenu("Library").addAction("Choose folder…")
+        library_action.triggered.connect(self.choose_library)
         device_action = self.menuBar().addMenu("Audio").addAction("Audio devices…")
         device_action.triggered.connect(self.audio_settings)
         releases = self.menuBar().addMenu("Help").addAction("Ton3K releases")
@@ -56,6 +62,19 @@ class MainWindow(QMainWindow):
         download.setDownloadDirectory(str(path.parent))
         download.setDownloadFileName(path.name)
         download.accept()
+
+    def choose_library(self):
+        controller = self.session.controller
+        folder = QFileDialog.getExistingDirectory(self, "Choose library folder", str(controller.library))
+        if not folder:
+            return
+        try:
+            with controller.lock:
+                controller.select_library(folder)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Library", str(error))
+            return
+        self.view.reload()
 
     def audio_settings(self):
         controller = self.session.controller
@@ -113,6 +132,9 @@ class LocalPage(QWebEnginePage):
         self.window = window
 
     def acceptNavigationRequest(self, url, kind, is_main):
+        if is_main and url.path() == "/desktop/choose-library" and self.window.is_local(url) and self.window.is_local(self.url()):
+            QTimer.singleShot(0, self.window.choose_library)
+            return False
         if self.window.is_local(url) or url.scheme() == "about":
             return True
         if is_main and url.scheme() in ("https", "http"):
@@ -141,8 +163,8 @@ class LocalPage(QWebEnginePage):
         return [path] if path else []
 
 
-def run(app, session, app_dir, smoke):
-    window = MainWindow(session, app_dir)
+def run(app, session, app_dir, root, smoke):
+    window = MainWindow(session, app_dir, root)
     if smoke:
         def ready(ok):
             logging.info("Web view reported loadFinished=%s", ok)

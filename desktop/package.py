@@ -26,7 +26,7 @@ def stage_application(stage):
     for name in ("rpi", "build-rpi", "bin", "licenses"):
         (stage/name).mkdir()
     for name in ("server.py", "practice.py", "tonecloud.py", "data_backup.py", "release_update.py",
-                 "calibration.py", "capture_info.py", "ir_info.py", "web.html"):
+                 "calibration.py", "capture_info.py", "ir_info.py", "web.html", "ton3k.svg"):
         shutil.copy2(ROOT/"rpi"/name, stage/"rpi"/name)
     shutil.copytree(ROOT/"rpi/vendor/alphatab", stage/"rpi/vendor/alphatab")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
