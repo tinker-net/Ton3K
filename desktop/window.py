@@ -35,8 +35,10 @@ class MainWindow(QMainWindow):
         self.view.setPage(self.page)
         self.profile.downloadRequested.connect(self.save_download)
         self.setCentralWidget(self.view)
-        library_action = self.menuBar().addMenu("Library").addAction("Choose folder…")
+        library_menu = self.menuBar().addMenu("Library")
+        library_action = library_menu.addAction("Choose folder…")
         library_action.triggered.connect(self.choose_library)
+        library_menu.addAction("Open folder").triggered.connect(self.reveal_library)
         device_action = self.menuBar().addMenu("Audio").addAction("Audio devices…")
         device_action.triggered.connect(self.audio_settings)
         releases = self.menuBar().addMenu("Help").addAction("Ton3K releases")
@@ -62,6 +64,11 @@ class MainWindow(QMainWindow):
         download.setDownloadDirectory(str(path.parent))
         download.setDownloadFileName(path.name)
         download.accept()
+
+    def reveal_library(self):
+        folder = self.session.controller.library
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+            QMessageBox.warning(self, "Library", f"Could not open {folder}")
 
     def choose_library(self):
         controller = self.session.controller
@@ -134,6 +141,9 @@ class LocalPage(QWebEnginePage):
     def acceptNavigationRequest(self, url, kind, is_main):
         if is_main and url.path() == "/desktop/choose-library" and self.window.is_local(url) and self.window.is_local(self.url()):
             QTimer.singleShot(0, self.window.choose_library)
+            return False
+        if is_main and url.path() == "/desktop/reveal-library" and self.window.is_local(url) and self.window.is_local(self.url()):
+            QTimer.singleShot(0, self.window.reveal_library)
             return False
         if self.window.is_local(url) or url.scheme() == "about":
             return True

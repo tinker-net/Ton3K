@@ -10,6 +10,6 @@ Previous desktop previews are retained in the [release history](https://github.c
 
 ## Desktop library
 
-Use **Library → Choose folder…** to select an existing folder. Ton3K lists NAM captures, WAV impulse responses, backing tracks and Guitar Pro scores from that folder and its subfolders. It reads the files in place. Presets reference paths relative to the library folder, so preserve those relative paths if you relocate it.
+Use **Library → Choose folder…** to select an existing folder. Ton3K lists NAM captures, WAV impulse responses, backing tracks and Guitar Pro scores from that folder and its subfolders. It reads the files in place. Rig and Practice share the Library picker and favorites. Open it from a slot to see compatible files, or choose a file in the Library panel and select where to load it. Use **Open folder** to manage the originals in your file manager. Presets reference paths relative to the library folder, so preserve those relative paths if you relocate it. If you move a file used by a preset, open the affected slot and select its replacement.
 
 Ton3K stores its presets and preferences separately. The backup of application data does not include files in an external library folder. Back up those files with your regular computer backup.

@@ -114,6 +114,17 @@ class DesktopController(base.Controller):
     def library_files(self):
         return self.media_files((".nam", ".wav"))
 
+    def status(self):
+        return dict(super().status(), catalog=self.media_index()[1], library_root=str(self.library))
+
+    def set_favorite(self, path, enabled):
+        extensions = (".nam", *TRACK_EXTENSIONS, *SCORE_EXTENSIONS)
+        if type(enabled) is not bool or not self.file(path, extensions).is_file():
+            raise ValueError("Invalid favorite")
+        updated = self.favorites | {path} if enabled else self.favorites - {path}
+        self.write_json(self.favoritesfile, sorted(updated))
+        self.favorites = updated
+
     def validate(self, preset):
         preset = super().validate(preset)
         preset["hiz"] = 0

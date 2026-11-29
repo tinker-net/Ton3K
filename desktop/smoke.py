@@ -54,6 +54,11 @@ def run(parent):
         for name, level in (("pedal.nam", -17), ("amplifier.nam", -6)):
             (library/name).write_text(json.dumps(dict(metadata=dict(input_level_dbu=level))))
         session.controller.select_library(library)
+        catalog = json.loads(request(session, "/api/status"))
+        assert set(catalog["catalog"]) == {"pedal.nam", "amplifier.nam", "Practice files/Smoke #1.wav", "Practice files/Song.gp"}
+        assert Path(catalog["library_root"]) == library.resolve()
+        favorite = json.dumps(dict(path="Practice files/Song.gp", enabled=True)).encode()
+        assert json.loads(request(session, "/api/favorite", favorite))["favorites"] == ["Practice files/Song.gp"]
         assert b"<svg" in request(session, "/favicon.ico")
         assert json.loads(request(session, "/api/scores"))["files"] == ["Practice files/Song.gp"]
         name = track_path.relative_to(library).as_posix()
@@ -80,6 +85,7 @@ def run(parent):
         assert session.server_port == port
         assert session.password != baseline
         assert json.loads(request(session, "/api/practice"))["files"] == [name]
+        assert json.loads(request(session, "/api/status"))["favorites"] == ["Practice files/Song.gp"]
 
 
 
