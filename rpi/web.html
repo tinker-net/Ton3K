@@ -1961,7 +1961,7 @@ async function loadSavedScore(name){
  try{
   const at=await loadRenderer(),res=await fetch("/api/scores/file?name="+encodeURIComponent(name));if(!res.ok)throw Error("Cannot open saved score");const bytes=await res.arrayBuffer();if(current!==epoch)return;
   renderer=at;
-  api=new at.AlphaTabApi($("scoreHost"),{core:{fontDirectory:"/score-assets/font/",scriptFile:scoreScript,useWorkers:false},player:{playerMode:at.PlayerMode.EnabledSynthesizer,soundFont:"/score-assets/soundfont/sonivox.sf2",enableCursor:true,enableUserInteraction:true,scrollElement:$("scoreHost")},display:{scale,staveProfile:at.StaveProfile[$("scoreProfile").value]}});
+  api=new at.AlphaTabApi($("scoreHost"),{core:{fontDirectory:"/score-assets/font/",scriptFile:scoreScript,useWorkers:false},player:{playerMode:at.PlayerMode.EnabledSynthesizer,outputMode:at.PlayerOutputMode.WebAudioScriptProcessor,soundFont:"/score-assets/soundfont/sonivox.sf2",enableCursor:true,enableUserInteraction:true,scrollElement:$("scoreHost")},display:{scale,staveProfile:at.StaveProfile[$("scoreProfile").value]}});
   api.playerReady.on(()=>{if(current!==epoch)return;midiReady(true);api.masterVolume=Number($("scoreVolume").value);api.playbackSpeed=Number($("scoreSpeed").value);});
   api.playerStateChanged.on(e=>{if(current===epoch)$("scorePlay").textContent=e.state===1?"Ⅱ Pause":"▶ Play";});
   api.error.on(e=>{if(current===epoch)message(String(e?.message||e));});
