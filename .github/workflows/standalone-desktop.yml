@@ -4,6 +4,9 @@ on:
     branches: [standalone-051]
     paths: ['desktop/**', 'rpi/**', '.github/workflows/standalone-desktop.yml']
   workflow_dispatch:
+concurrency:
+  group: standalone-051-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

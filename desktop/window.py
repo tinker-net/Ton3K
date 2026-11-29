@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
                               QFileDialog, QFormLayout, QMainWindow, QMessageBox)
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from shiboken6 import delete
 
 
 class MainWindow(QMainWindow):
@@ -150,4 +151,12 @@ def run(app, session, app_dir, smoke):
         QTimer.singleShot(30_000, lambda: app.exit(1))
     window.view.load(window.origin)
     window.show()
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        window.view.stop()
+        delete(window.view)
+        for page in window.findChildren(QWebEnginePage):
+            delete(page)
+        delete(window.profile)
+        delete(window)
