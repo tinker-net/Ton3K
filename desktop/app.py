@@ -1,11 +1,13 @@
 """Desktop entry point for the Base 0.51 application."""
 import argparse
+import errno
 from contextlib import contextmanager
 import json
 import logging
 import os
 from pathlib import Path
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -28,7 +30,7 @@ base.ROOT = ROOT
 
 def user_data():
     if sys.platform == "win32":
-        parent = Path(os.environ["LOCALAPPDATA"])
+        parent = Path(os.environ.get("LOCALAPPDATA") or Path.home()/"AppData/Local")
     elif sys.platform == "darwin":
         parent = Path.home() / "Library/Application Support"
     else:
@@ -215,12 +217,41 @@ class DesktopHandler(base.Handler):
         super().handle_post()
 
 
+class DesktopServer(base.ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def open_desktop_server(port_file):
+    try:
+        port = json.loads(port_file.read_text(encoding="utf-8"))
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError("Expected a TCP port")
+    except FileNotFoundError:
+        port = 0
+    except ValueError as error:
+        logging.warning("Ignoring invalid local port preference: %s", error)
+        port = 0
+
+    try:
+        return DesktopServer(("127.0.0.1", port), DesktopHandler), port
+    except OSError as error:
+        recoverable = error.errno in (errno.EADDRINUSE, errno.EACCES) or getattr(error, "winerror", None) in (10013, 10048)
+        if not port or not recoverable:
+            raise
+        logging.warning("Saved local port %d is unavailable. Choosing another port.", port)
+        return DesktopServer(("127.0.0.1", 0), DesktopHandler), port
+
+
 @contextmanager
 def desktop_session(data, app_dir, device=None):
     device_file = app_dir / "device.json"
     current = device or (json.loads(device_file.read_text()) if device_file.is_file() else "default")
     port_file = app_dir / "local-port.json"
-    port = json.loads(port_file.read_text()) if port_file.is_file() else 0
     library_file = app_dir / "library.json"
     if library_file.is_file():
         library_root = Path(json.loads(library_file.read_text())).resolve()
@@ -233,9 +264,10 @@ def desktop_session(data, app_dir, device=None):
     args = SimpleNamespace(data=str(data), device=current, device_file=device_file, disable_cloud=False,
                            library_root=library_root, library_file=library_file)
     os.environ.pop("RPIT3K_ENABLE_POWEROFF", None)
-    with base.ThreadingHTTPServer(("127.0.0.1", port), DesktopHandler) as server:
+    server, saved_port = open_desktop_server(port_file)
+    with server:
         server.controller = DesktopController(args)
-        if not port:
+        if saved_port != server.server_port:
             server.controller.write_json(port_file, server.server_port)
         server.maintenance_condition = Condition()
         server.maintenance = False
@@ -262,18 +294,26 @@ def main():
     app_dir = options.data.expanduser().resolve()
     app_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=app_dir/"desktop.log", level=logging.INFO, encoding="utf-8")
-    from PySide6.QtCore import QLockFile
-    from PySide6.QtWidgets import QApplication, QMessageBox
-    from window import run
-    application = QApplication([sys.argv[0]])
-    application.setApplicationName("Ton3K Standalone")
-    lock = QLockFile(str(app_dir/"instance.lock"))
-    lock.setStaleLockTime(0)
-    if not lock.tryLock(0):
-        if not options.smoke_test:
-            QMessageBox.information(None, "Ton3K Standalone", "Ton3K is already using this data directory.")
-        return 1
+    if sys.platform == "win32":
+        # Keep WebEngine independent of the installed GPU driver.
+        flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-gpu").strip()
+    application = None
     try:
+        from PySide6.QtCore import QLockFile
+        from PySide6.QtNetwork import QNetworkProxy
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from window import run
+
+        application = QApplication([sys.argv[0]])
+        application.setApplicationName("Ton3K Standalone")
+        QNetworkProxy.setApplicationProxy(QNetworkProxy(QNetworkProxy.ProxyType.NoProxy))
+        lock = QLockFile(str(app_dir/"instance.lock"))
+        lock.setStaleLockTime(0)
+        if not lock.tryLock(0):
+            if not options.smoke_test:
+                QMessageBox.information(None, "Ton3K Standalone", "Ton3K is already using this data directory.")
+            return 1
         if options.smoke_test:
             exe = ROOT/"build-rpi"/("rpit3k.exe" if os.name == "nt" else "rpit3k")
             subprocess.run([str(exe), "--bypass", "--verify"], check=True, timeout=15)
@@ -282,10 +322,15 @@ def main():
                            check=True, timeout=15)
         with desktop_session(app_dir/"data", app_dir, options.device) as session:
             return run(application, session, app_dir, ROOT, options.smoke_test)
-    except (OSError, subprocess.SubprocessError) as error:
+    except Exception as error:
         logging.exception("Desktop launch failed")
         if not options.smoke_test:
-            QMessageBox.critical(None, "Ton3K Standalone", str(error))
+            message = f"{error}\n\nStartup log: {app_dir / 'desktop.log'}"
+            if application is not None:
+                QMessageBox.critical(None, "Ton3K could not start", message)
+            elif sys.platform == "win32":
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(None, message, "Ton3K could not start", 0x10)
         return 1
 
 

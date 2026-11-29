@@ -5,13 +5,14 @@ from pathlib import Path
 import platform
 import plistlib
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_COMMIT = "5ed128028d06a40f62beb6eb1d7a79396685f9d6"
-VERSION = "0.51~standalone1"
+VERSION = "0.51~standalone2"
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 ARCH = platform.machine().lower()
@@ -85,15 +86,19 @@ def freeze(stage):
 
 
 def smoke(executable):
-    with tempfile.TemporaryDirectory(prefix="ton3k-smoke-") as data:
+    with tempfile.TemporaryDirectory(prefix="ton3k smoke ") as data, socket.socket() as occupied:
         runner = ["xvfb-run", "-a"] if not (MAC or WINDOWS) else []
-        diagnostic=Path(data)/"startup.log"
+        if WINDOWS:
+            occupied.bind(("127.0.0.1", 0))
+            occupied.listen()
+            (Path(data)/"local-port.json").write_text(str(occupied.getsockname()[1]), encoding="utf-8")
+        diagnostic = Path(data)/"startup.log"
         env={**os.environ, "TON3K_SMOKE_LOG": str(diagnostic)}
         if runner:
             env["QT_DEBUG_PLUGINS"]="1"
         try:
-            command(*runner, str(executable), "--smoke-test", "--data", data, timeout=75,
-                    env=env)
+            subprocess.run([*runner, str(executable), "--smoke-test", "--data", data],
+                           check=True, cwd=data, timeout=75, env=env)
         finally:
             for log in (diagnostic, Path(data)/"desktop.log"):
                 if log.exists():
@@ -103,8 +108,10 @@ def smoke(executable):
 def distribute(output):
     if WINDOWS:
         directory = ROOT/"dist/Ton3K"
-        smoke(directory/"Ton3K.exe")
-        shutil.make_archive(str(output/"Ton3K-Standalone-Windows-x64"), "zip", directory.parent, directory.name)
+        archive = shutil.make_archive(str(output/"Ton3K-Standalone-Windows-x64"), "zip", directory.parent, directory.name)
+        with tempfile.TemporaryDirectory(prefix="Ton3K extracted ") as extracted:
+            shutil.unpack_archive(archive, extracted)
+            smoke(Path(extracted)/"Ton3K/Ton3K.exe")
     elif MAC:
         app = ROOT/"dist/Ton3K.app"
         plist = app/"Contents/Info.plist"
@@ -140,7 +147,7 @@ def distribute(output):
                 "libnss3, libdbus-1-3, libfontconfig1, libx11-xcb1, libxcursor1, libxcomposite1\n"
                 "Section: sound\nPriority: optional\nDescription: Ton3K desktop guitar processor\n")
             command("dpkg-deb", "--root-owner-group", "--build", str(root),
-                    str(output/f"ton3k-standalone_0.51.standalone1_{arch}.deb"))
+                    str(output/f"ton3k-standalone_0.51.standalone2_{arch}.deb"))
 
 
 if __name__ == "__main__":

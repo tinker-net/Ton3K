@@ -2,6 +2,7 @@ name: Ton3K Standalone 0.51
 on:
   push:
     branches: [standalone]
+    tags: [standalone-v0.51-preview.2]
     paths: ['desktop/**', 'rpi/**', '.github/workflows/standalone-desktop.yml']
   workflow_dispatch:
 concurrency:
@@ -75,3 +76,36 @@ jobs:
           name: ton3k-standalone-${{ matrix.name }}
           path: packages/*
           if-no-files-found: error
+
+  publish-preview-2:
+    if: github.ref == 'refs/tags/standalone-v0.51-preview.2'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ton3k-standalone-*
+          merge-multiple: true
+          path: release-assets
+      - name: Publish verified desktop packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          assets=(
+            Ton3K-Standalone-Windows-x64.zip
+            Ton3K-Standalone-macOS-arm64.dmg
+            Ton3K-Standalone-macOS-x86_64.dmg
+            ton3k-standalone_0.51.standalone2_amd64.deb
+            ton3k-standalone_0.51.standalone2_arm64.deb
+          )
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+          sha256sum "${assets[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Ton3K Standalone 0.51 · Preview 2" \
+            --notes-file ../standalone/RELEASE-0.51-PREVIEW-2.md "${assets[@]}" SHA256SUMS

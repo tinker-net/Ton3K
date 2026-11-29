@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import socket
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
@@ -86,6 +87,16 @@ def run(parent):
         assert session.password != baseline
         assert json.loads(request(session, "/api/practice"))["files"] == [name]
         assert json.loads(request(session, "/api/status"))["favorites"] == ["Practice files/Song.gp"]
+
+    with socket.socket() as occupied:
+        occupied.bind(("127.0.0.1", 0))
+        occupied.listen()
+        busy_port = occupied.getsockname()[1]
+        (parent/"local-port.json").write_text(str(busy_port), encoding="utf-8")
+        with desktop_session(parent/"data", parent) as session:
+            assert session.server_port != busy_port
+            assert json.loads((parent/"local-port.json").read_text()) == session.server_port
+            assert json.loads(request(session, "/api/status"))["running"] is False
 
 
 

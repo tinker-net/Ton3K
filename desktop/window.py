@@ -17,6 +17,7 @@ class MainWindow(QMainWindow):
     def __init__(self, session, app_dir, root):
         super().__init__()
         self.session = session
+        self.startup_log = app_dir/"desktop.log"
         self.setWindowTitle("Ton3K Standalone")
         self.setWindowIcon(QIcon(str(root/"rpi/ton3k.svg")))
         self.setStyleSheet("QMainWindow { background: #151517; }")
@@ -30,8 +31,6 @@ class MainWindow(QMainWindow):
         self.page.setBackgroundColor(QColor("#151517"))
         self.view.setContentsMargins(0, 0, 0, 0)
         self.page.authenticationRequired.connect(self.authenticate)
-        self.page.renderProcessTerminated.connect(
-            lambda status, code: logging.error("Renderer stopped: %s (%s)", status, code))
         self.view.setPage(self.page)
         self.profile.downloadRequested.connect(self.save_download)
         self.setCentralWidget(self.view)
@@ -41,7 +40,9 @@ class MainWindow(QMainWindow):
         library_menu.addAction("Open folder").triggered.connect(self.reveal_library)
         device_action = self.menuBar().addMenu("Audio").addAction("Audio devices…")
         device_action.triggered.connect(self.audio_settings)
-        releases = self.menuBar().addMenu("Help").addAction("Ton3K releases")
+        help_menu = self.menuBar().addMenu("Help")
+        self.reload_action = help_menu.addAction("Reload interface")
+        releases = help_menu.addAction("Ton3K releases")
         releases.triggered.connect(lambda: QDesktopServices.openUrl(
             QUrl("https://github.com/tinker-net/Ton3K/releases")))
 
@@ -175,22 +176,74 @@ class LocalPage(QWebEnginePage):
 
 def run(app, session, app_dir, root, smoke):
     window = MainWindow(session, app_dir, root)
-    if smoke:
-        def ready(ok):
-            logging.info("Web view reported loadFinished=%s", ok)
-            if not ok:
-                app.exit(1)
-                return
-            window.page.runJavaScript(
-                "Boolean(document.querySelector('#practiceOpen') && document.querySelector('#scoreLibrary'))",
-                lambda result: app.exit(0 if result else 1))
-        window.view.loadFinished.connect(ready)
-        QTimer.singleShot(30_000, lambda: app.exit(1))
-    window.view.load(window.origin)
+    startup_timeout = QTimer(window)
+    startup_timeout.setSingleShot(True)
+    probe = QTimer(window)
+    probe.setInterval(250)
+    probing = False
+
+    def failed(message):
+        probe.stop()
+        startup_timeout.stop()
+        logging.error("%s", message)
+        if smoke:
+            app.exit(1)
+        else:
+            QMessageBox.warning(window, "Ton3K interface",
+                                f"{message}\nUse Help → Reload interface to retry.\n\nLog: {window.startup_log}")
+
+    def checked(result):
+        nonlocal probing
+        probing = False
+        if result and startup_timeout.isActive():
+            probe.stop()
+            startup_timeout.stop()
+            logging.info("Ton3K interface initialized")
+            if smoke:
+                app.exit(0)
+
+    def check_interface():
+        nonlocal probing
+        if probing:
+            return
+        probing = True
+        window.page.runJavaScript(
+            "Boolean(document.querySelector('#practiceOpen') && "
+            "document.querySelector('#scoreLibraryPicker') && "
+            "document.querySelector('#currentTitle')?.textContent.startsWith('Preset '))",
+            checked)
+
+    def loaded(ok):
+        if not startup_timeout.isActive():
+            return
+        logging.info("Web view reported loadFinished=%s", ok)
+        if ok:
+            probe.start()
+        else:
+            failed("The interface could not load.")
+
+    def renderer_stopped(status, code):
+        failed(f"The interface renderer stopped ({status.name}, code {code}).")
+
+    window.page.renderProcessTerminated.connect(renderer_stopped)
+    window.view.loadFinished.connect(loaded)
+    startup_timeout.timeout.connect(lambda: failed("The interface did not finish starting."))
+
+    def reload_interface():
+        probe.stop()
+        startup_timeout.start(25_000)
+        window.view.load(window.origin)
+
+    window.reload_action.triggered.connect(reload_interface)
+    reload_interface()
     window.show()
     try:
         return app.exec()
     finally:
+        probe.stop()
+        startup_timeout.stop()
+        window.view.loadFinished.disconnect(loaded)
+        window.page.renderProcessTerminated.disconnect(renderer_stopped)
         window.view.stop()
         delete(window.view)
         for page in window.findChildren(QWebEnginePage):
