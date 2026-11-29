@@ -480,7 +480,9 @@ class Controller:
                         a,b=struct.unpack("=ff",pending[:8])
                         pending=pending[8:]
                         if self.proc is proc:
-                            if a < 0 and b < 0:
+                            if a==-1 and 1<=b<=12:
+                                proc.rpit3k_metronome_beat=(time.monotonic(),int(b))
+                            elif a < 0 and b < 0:
                                 proc.rpit3k_pcm_delay=(
                                     time.monotonic(), -a-2 if a<=-2 else None, -b-2 if b<=-2 else None
                                 )
@@ -501,9 +503,14 @@ class Controller:
 
     def levels(self):
         m=self.meter
-        if m and m[0] is self.proc and self.proc.poll() is None and time.monotonic()-m[1]<.5:
-            return dict(valid=True,input=m[2],output=m[3],pitch=self.tuner_reading())
-        return dict(valid=False,input=0,output=0,pitch=self.tuner_reading())
+        proc=self.proc
+        now=time.monotonic()
+        live=proc is not None and proc.poll() is None
+        beat=getattr(proc,"rpit3k_metronome_beat",None) if live and self.active is not None else None
+        pulse=beat[1] if beat and now-beat[0]<.14 else 0
+        if m and m[0] is proc and live and now-m[1]<.5:
+            return dict(valid=True,input=m[2],output=m[3],pitch=self.tuner_reading(),metro_beat=pulse)
+        return dict(valid=False,input=0,output=0,pitch=self.tuner_reading(),metro_beat=pulse)
 
     def start(self,cmd,slot):
         rd,wr=os.pipe()

@@ -424,7 +424,7 @@ int main(int argc,char** argv) {
         restart();
         bool announced_start=false;
         while(running){
-            unsigned got=0;
+            unsigned got=0, metronome_beat=0;
             bool failed=false;
             while(got<block && running){
                 auto n=snd_pcm_readi(cap.get(),buf+got*2,block-got);
@@ -445,7 +445,7 @@ int main(int argc,char** argv) {
                 // Fade a single chain out/in rather than double its realtime CPU cost.
                 if(fade_in){for(unsigned i=0;i<64;++i)current->y[i]*=float(i)/63.f;fade_in=false;}
                 if(replacement)for(unsigned i=0;i<64;++i)current->y[block-64+i]*=float(63-i)/63.f;
-                metronome.mix(current->y,block,!current->tuning);
+                metronome_beat=metronome.mix(current->y,block,!current->tuning);
                 double us=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-dsp_start).count();
                 total_us+=us;worst_us=std::max(worst_us,us);++measured;if(us>1e6*block/rate)++late;
                 for(unsigned i=0;i<block;++i){meter[1]=std::max(meter[1],std::abs(current->y[i]));out_peak=std::max(out_peak,double(std::abs(current->y[i])));if(std::abs(current->y[i])>=.99999f)++clipped;}
@@ -483,6 +483,10 @@ int main(int argc,char** argv) {
             if(!failed && running && !announced_start){
                 announced_start=true;
                 std::cerr<<"ALSA started: 48 kHz / "<<block<<" frames / "<<periods<<" periods; Ctrl+C to stop\n";
+            }
+            if(!failed && running && metronome_beat && o.meter_fd>=0){
+                const float pulse[]={-1.f,static_cast<float>(metronome_beat)};
+                (void)write(o.meter_fd,pulse,sizeof(pulse));
             }
             if(!failed && o.meter_fd>=0){meter_frames+=block;if(meter_frames>=2400){const auto n=write(o.meter_fd,meter,sizeof(meter));if(n<0&&errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR){close(o.meter_fd);o.meter_fd=-1;}meter[0]=meter[1]=0;meter_frames=0;}}
             auto now=std::chrono::steady_clock::now();

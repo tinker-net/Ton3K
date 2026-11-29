@@ -29,10 +29,12 @@ public:
         if(meter!=beats)beat%=meter;
         enabled=on;bpm=tempo;beats=meter;volume=level;
     }
-    void mix(float* out,unsigned n,bool audible=true){
-        if(!enabled)return;
+    unsigned mix(float* out,unsigned n,bool audible=true){
+        if(!enabled)return 0;
+        unsigned pulse=0;
         for(unsigned i=0;i<n;++i){
             if(until<=0){
+                if(audible)pulse=beat+1;
                 accented=(beat==0);beat=(beat+1)%beats;tick=0;
                 until+=double(rate)*60/bpm;
             }
@@ -42,5 +44,6 @@ public:
             }
             until-=1;
         }
+        return pulse;
     }
 };
