@@ -1,5 +1,6 @@
 """Offline regression tests: fake credentials only; never contacts TONE3000."""
 import json
+import os
 import stat
 import tempfile
 import time
@@ -27,7 +28,8 @@ class SessionTests(unittest.TestCase):
         return c
     def test_restart_and_permissions(self):
         c=self.saved()
-        self.assertEqual(stat.S_IMODE(c.tokenfile.stat().st_mode),0o600)
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(c.tokenfile.stat().st_mode),0o600)
         self.assertNotIn("deadline",json.loads(c.tokenfile.read_text())["tokens"])
         d=self.new()
         self.assertEqual(d.client,c.client)

@@ -76,7 +76,8 @@ def smoke(executable):
     with tempfile.TemporaryDirectory(prefix="ton3k-smoke-") as data:
         runner = ["xvfb-run", "-a"] if not (MAC or WINDOWS) else []
         try:
-            command(*runner, str(executable), "--smoke-test", "--data", data, timeout=75)
+            command(*runner, str(executable), "--smoke-test", "--data", data, timeout=75,
+                    env={**os.environ, "QT_DEBUG_PLUGINS": "1"} if runner else None)
         finally:
             log = Path(data)/"desktop.log"
             if log.exists():
@@ -119,7 +120,7 @@ def distribute(output):
             (root/"DEBIAN/control").write_text(
                 f"Package: ton3k-standalone\nVersion: {VERSION}\nArchitecture: {arch}\n"
                 "Maintainer: Ton3K contributors\nDepends: libc6, libstdc++6, libasound2t64, "
-                "alsa-utils, ffmpeg, libgl1, libegl1, libxcb-cursor0, libxkbcommon-x11-0, "
+                "alsa-utils, ffmpeg, libgl1, libegl1, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libminizip1t64, libxkbcommon-x11-0, "
                 "libnss3, libdbus-1-3, libfontconfig1, libx11-xcb1, libxcursor1, libxcomposite1\n"
                 "Section: sound\nPriority: optional\nDescription: Ton3K desktop guitar processor\n")
             command("dpkg-deb", "--root-owner-group", "--build", str(root),
