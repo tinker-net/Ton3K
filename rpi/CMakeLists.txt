@@ -91,6 +91,11 @@ target_include_directories(rpit3k-daisysp PUBLIC
   "${DAISY_VENDOR}/lgpl/Source/Effects")
 target_compile_options(rpit3k-daisysp PRIVATE $<$<AND:$<CONFIG:Release>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O3>)
 target_link_libraries(rpit3k PRIVATE rpit3k-daisysp)
+if(APPLE)
+  set_target_properties(rpit3k PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+  set_target_properties(rpit3k PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+endif()
 target_link_libraries(rpit3k-dsp-test PRIVATE rpit3k-daisysp)
 
 add_executable(rpit3k-daisysp-characterization daisysp_test.cpp)

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "rpi"))
 os.environ["PATH"] = str(ROOT / "bin") + os.pathsep + os.environ.get("PATH", "")
 import server as base
 from ipc import launch_engine, readable
+from practice import ffmpeg
 
 RELEASES = "https://github.com/tinker-net/Ton3K/releases"
 base.ROOT = ROOT
@@ -137,9 +138,15 @@ def main():
             QMessageBox.information(None, "Ton3K Standalone", "Ton3K is already using this data directory.")
         return 1
     try:
+        if options.smoke_test:
+            exe = ROOT/"build-rpi"/("rpit3k.exe" if os.name == "nt" else "rpit3k")
+            subprocess.run([str(exe), "--bypass", "--verify"], check=True, timeout=15)
+            subprocess.run([ffmpeg(), "-v", "error", "-f", "lavfi", "-i", "anullsrc",
+                            "-t", "0.1", "-af", "rubberband=tempo=0.8:pitch=1.2", "-f", "null", "-"],
+                           check=True, timeout=15)
         with desktop_session(app_dir/"data", app_dir, options.device) as session:
             return run(application, session, app_dir, options.smoke_test)
-    except OSError as error:
+    except (OSError, subprocess.SubprocessError) as error:
         logging.exception("Desktop launch failed")
         if not options.smoke_test:
             QMessageBox.critical(None, "Ton3K Standalone", str(error))
