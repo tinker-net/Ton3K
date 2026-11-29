@@ -46,7 +46,7 @@ using Lite=Embedded<nam_a2lite_weights_t,nam_a2lite_t,nam_a2lite_state_t,nam_a2l
 using Full=Embedded<nam_a2full_weights_t,nam_a2full_t,nam_a2full_state_t,nam_a2full_load_weights,nam_a2full_init,nam_a2full_prewarm,nam_a2full_process>;
 
 inline std::unique_ptr<Model> try_embedded(const std::string& path,double slim) {
-    std::ifstream f(path);
+    std::ifstream f(std::filesystem::u8path(path));
     nlohmann::json root; f>>root;
     const nlohmann::json* selected=&root;
     if(root.value("architecture",std::string{})=="SlimmableContainer") {
@@ -74,7 +74,7 @@ inline std::unique_ptr<Model> try_embedded(const std::string& path,double slim) 
 inline std::unique_ptr<Model> load(const std::string& path,double slim,unsigned rate,unsigned block) {
     if(path.empty()) return {};
     // Preserve upstream validation, slim selection, and fallback behavior.
-    auto m=nam::get_dsp(std::filesystem::path(path));
+    auto m=nam::get_dsp(std::filesystem::u8path(path));
     if(m->NumInputChannels()!=1||m->NumOutputChannels()!=1) throw std::runtime_error("Mono models only");
     if(auto* s=dynamic_cast<nam::SlimmableModel*>(m.get())) s->SetSlimmableSize(slim);
     else if(slim!=1.) throw std::runtime_error("Capture is not slimmable: "+path);

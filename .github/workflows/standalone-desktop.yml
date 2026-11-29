@@ -1,0 +1,67 @@
+name: Ton3K Standalone 0.51
+on:
+  push:
+    branches: [standalone-051]
+    paths: ['desktop/**', 'rpi/**', '.github/workflows/standalone-desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, name: windows-x64}
+          - {runner: macos-15, name: macos-arm64}
+          - {runner: macos-15-intel, name: macos-x86_64}
+          - {runner: ubuntu-24.04, name: linux-amd64}
+          - {runner: ubuntu-24.04-arm, name: linux-arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev ffmpeg xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 libnss3 libegl1 libgl1 libx11-xcb1 libxcomposite1
+      - name: Install Windows FFmpeg
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
+      - name: Install macOS FFmpeg
+        if: runner.os == 'macOS'
+        run: |
+          brew install ffmpeg-full dylibbundler
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+      - name: Fetch dependencies
+        shell: bash
+        run: |
+          git clone https://github.com/sdatkinson/NeuralAmpModelerCore.git
+          git -C NeuralAmpModelerCore checkout d3189ed482ded880c128bf312941266c4fa5ceec
+          git -C NeuralAmpModelerCore submodule update --init --recursive
+          npm --version
+          bash rpi/install-score-reader.sh
+          python -m pip install -r desktop/requirements.txt
+      - name: Compile and test the Base audio engine
+        shell: bash
+        run: |
+          portable=ON
+          if [[ "${{ runner.os }}" == Linux ]]; then portable=OFF; fi
+          cmake -S rpi -B build-rpi -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DRPIT3K_EMBEDDED=OFF -DTON3K_PORTABLE_AUDIO="$portable"
+          cmake --build build-rpi --config Release --parallel 2
+          ctest --test-dir build-rpi -C Release --output-on-failure
+          node rpi/smart_ir_test.js
+      - name: Build and smoke-test the installed application
+        run: python desktop/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ton3k-standalone-${{ matrix.name }}
+          path: packages/*
+          if-no-files-found: error

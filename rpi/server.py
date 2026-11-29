@@ -99,7 +99,7 @@ class Controller:
         self.favorites=set(json.loads(self.favoritesfile.read_text())) if self.favoritesfile.exists() else set()
         self.appearancefile=self.data/"appearance.json"
         self.appearance=json.loads(self.appearancefile.read_text()) if self.appearancefile.exists() else {}
-        self.exe = ROOT / "build-rpi/rpit3k"
+        self.exe = ROOT / ("build-rpi/rpit3k.exe" if os.name=="nt" else "build-rpi/rpit3k")
         if not self.exe.is_file():
             raise RuntimeError("Compile build-rpi/rpit3k first")
 
@@ -147,14 +147,14 @@ class Controller:
         if kind=="folder" and old:
             src=self.folder(old)
             if not src.is_dir(): raise ValueError("Folder not found")
-            dst=self.folder(str(Path(old).with_name(name)))
+            dst=self.folder(Path(old).with_name(name).as_posix())
         elif kind=="file":
             src=self.file(old,(".nam",".wav"))
             if not src.is_file(): raise ValueError("File not found")
             ext=src.suffix
             if name.lower().endswith(ext.lower()): name=name[:-len(ext)]
             if not name or name in (".",".."): raise ValueError("Invalid new name")
-            dst=self.file(str(Path(old).with_name(name+ext)),(".nam",".wav"))
+            dst=self.file(Path(old).with_name(name+ext).as_posix(),(".nam",".wav"))
         else: raise ValueError("Invalid item")
         return self.relocate_library(src,dst,old,kind)
 
@@ -399,7 +399,7 @@ class Controller:
                 continue
             self.logs.append(line)
             match=(re.search(r"\bxruns=(\d+)\b",line) if line.startswith("DSP ") else
-                   re.fullmatch(r"ALSA (?:xrun/restart #|xruns/restarts: )(\d+)",line))
+                   re.fullmatch(r"(?:ALSA|Audio) (?:xrun/restart #|xruns/restarts: )(\d+)",line))
             if match:
                 n=int(match.group(1))
                 with self.xrun_lock:
@@ -488,6 +488,16 @@ class Controller:
             return dict(valid=True,input=m[2],output=m[3],pitch=self.tuner_reading())
         return dict(valid=False,input=0,output=0,pitch=self.tuner_reading())
 
+    def launch_audio(self,cmd,meter,request,ack,practice):
+        return subprocess.Popen(cmd+["--live-controls","--meter-fd",str(meter),"--rig-fd",str(request),
+                                     "--rig-ack-fd",str(ack),"--practice-fd",str(practice)],
+                                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                text=True,encoding="utf-8",errors="replace",bufsize=1,
+                                pass_fds=(meter,request,ack,practice))
+
+    def audio_pipe_readable(self,fd,timeout):
+        return bool(select.select([fd],[],[],timeout)[0])
+
     def start(self,cmd,slot):
         rd,wr=os.pipe()
         req_rd,req_wr=os.pipe()
@@ -495,8 +505,7 @@ class Controller:
         practice_rd,practice_wr=os.pipe()
         self.meter=None
         try:
-            self.proc=subprocess.Popen(cmd+["--live-controls","--meter-fd",str(wr),"--rig-fd",str(req_rd),"--rig-ack-fd",str(ack_wr),"--practice-fd",str(practice_rd)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
-                                       text=True,bufsize=1,pass_fds=(wr,req_rd,ack_wr,practice_rd))
+            self.proc=self.launch_audio(cmd,wr,req_rd,ack_wr,practice_rd)
         except Exception:
             for fd in (rd,req_wr,ack_rd,practice_wr): os.close(fd)
             raise
@@ -551,7 +560,7 @@ class Controller:
             deadline=time.monotonic()+30
             while b"\n" not in response:
                 remaining=deadline-time.monotonic()
-                if remaining<=0 or not select.select([proc.rig_ack],[],[],remaining)[0]:
+                if remaining<=0 or not self.audio_pipe_readable(proc.rig_ack,remaining):
                     raise TimeoutError("Rig switch timed out")
                 chunk=os.read(proc.rig_ack,1024)
                 if not chunk: raise OSError("Rig acknowledgement pipe closed")
@@ -815,7 +824,7 @@ class Handler(BaseHTTPRequestHandler):
                     chunk=self.rfile.read(min(size,1024*1024))
                     if not chunk:raise ValueError("Incomplete backup upload")
                     f.write(chunk);size-=len(chunk)
-            n,old,new=data_backup.restore(c.data,archive,lambda:Controller(c.args))
+            n,old,new=data_backup.restore(c.data,archive,lambda:type(c)(c.args))
             self.server.controller=new
             self.send(200,dict(restored=n,previous_data=old.name if old else None))
 

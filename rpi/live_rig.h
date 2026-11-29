@@ -5,8 +5,7 @@
 #include <memory>
 #include <string>
 #include <thread>
-#include <poll.h>
-#include <unistd.h>
+#include "../desktop/portable_ipc.h"
 #include <cerrno>
 
 // One outstanding request at a time. The worker owns construction and destruction;

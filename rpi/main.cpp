@@ -1,4 +1,8 @@
+#ifdef TON3K_PORTABLE_AUDIO
+#include "../desktop/audio.h"
+#else
 #include <alsa/asoundlib.h>
+#endif
 #include "NAM/get_dsp.h"
 #include "NAM/slimmable.h"
 #include "hybrid_nam.h"
@@ -19,6 +23,7 @@
 #include <csignal>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
@@ -26,9 +31,10 @@
 #include <string>
 #include <cstdint>
 #include <cerrno>
+#ifdef __linux__
 #include <sched.h>
-#include <unistd.h>
-#include <fcntl.h>
+#endif
+#include "../desktop/portable_ipc.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -38,6 +44,7 @@ void stop(int) { running = 0; }
 constexpr unsigned rate = 48000;
 unsigned block = 64;
 unsigned periods = 3;
+#ifndef TON3K_PORTABLE_AUDIO
 void check(int rc, const char* what) {
     if (rc < 0) throw std::runtime_error(std::string(what)+": "+snd_strerror(rc));
 }
@@ -65,6 +72,15 @@ PCM open_pcm(const char* device, snd_pcm_stream_t stream) {
         check(snd_pcm_sw_params_set_start_threshold(raw, sw, block*periods), "playback start threshold");
     check(snd_pcm_sw_params(raw, sw), "apply sw");
     return pcm;
+}
+#endif
+// ESTRPIPE is an ALSA/Linux suspend error, absent on Darwin.
+bool recoverable_audio_error(long code) {
+    if(code==-EPIPE)return true;
+#ifndef TON3K_PORTABLE_AUDIO
+    if(code==-ESTRPIPE)return true;
+#endif
+    return false;
 }
 struct Options {
     std::string device = "hw:pisound", model, second, ir, ir2, render_in, render_out;
@@ -94,11 +110,11 @@ Options parse(int argc, char** argv, bool rig_only=false) {
         if(k=="--render-in") o.render_in=v;
         else if(k=="--render-out") o.render_out=v;
         else if(k=="--device") o.device=v;
-        else if(k=="--practice-fd"){ if(rig_only)throw std::runtime_error("Invalid practice fd"); o.practice_fd=std::stoi(v); if(o.practice_fd<3)throw std::runtime_error("Invalid practice fd"); }
-        else if(k=="--meter-fd") { o.meter_fd=std::stoi(v); if(o.meter_fd<3)throw std::runtime_error("Invalid meter fd"); }
-        else if(k=="--rig-fd"||k=="--rig-ack-fd") { if(rig_only)throw std::runtime_error("Invalid rig fd"); auto fd=std::stoi(v);if(fd<3)throw std::runtime_error("Invalid rig fd");(k=="--rig-fd"?o.rig_fd:o.rig_ack_fd)=fd; }
-        else if(k=="--buffer") { if(v!="64"&&v!="128"&&v!="256"&&v!="512") throw std::runtime_error("Invalid buffer"); auto b=std::stoul(v);if(rig_only){if(b!=block)throw std::runtime_error("ALSA period requires reopening");}else block=b; }
-        else if(k=="--periods") { if(v!="2"&&v!="3"&&v!="4") throw std::runtime_error("Invalid periods"); auto p=std::stoul(v);if(rig_only){if(p!=periods)throw std::runtime_error("ALSA periods require reopening");}else periods=p; }
+        else if(k=="--practice-fd"){ if(rig_only)throw std::runtime_error("Invalid practice fd"); o.practice_fd=import_pipe(v,false); if(o.practice_fd<3)throw std::runtime_error("Invalid practice fd"); }
+        else if(k=="--meter-fd") { o.meter_fd=import_pipe(v,true); if(o.meter_fd<3)throw std::runtime_error("Invalid meter fd"); }
+        else if(k=="--rig-fd"||k=="--rig-ack-fd") { if(rig_only)throw std::runtime_error("Invalid rig fd"); auto fd=import_pipe(v,k=="--rig-ack-fd");if(fd<3)throw std::runtime_error("Invalid rig fd");(k=="--rig-fd"?o.rig_fd:o.rig_ack_fd)=fd; }
+        else if(k=="--buffer") { if(v!="64"&&v!="128"&&v!="256"&&v!="512") throw std::runtime_error("Invalid buffer"); auto b=std::stoul(v);if(rig_only){if(b!=block)throw std::runtime_error("Audio block size requires reopening");}else block=b; }
+        else if(k=="--periods") { if(v!="2"&&v!="3"&&v!="4") throw std::runtime_error("Invalid periods"); auto p=std::stoul(v);if(rig_only){if(p!=periods)throw std::runtime_error("Audio buffering requires reopening");}else periods=p; }
         else if(k=="--model") o.model=v;
         else if(k=="--second") o.second=v;
         else if(k=="--ir") o.ir=v;
@@ -143,14 +159,14 @@ std::unique_ptr<hybrid::Model> load(const std::string& path,double slim) {
     return hybrid::load(path,slim,rate,block);
 }
 bool is_wav(const std::string& path) {
-    auto ext=std::filesystem::path(path).extension().string();
+    auto ext=std::filesystem::u8path(path).extension().string();
     for(auto& c:ext)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return ext==".wav";
 }
 std::unique_ptr<CabinetConvolver> load_ir(const std::string& path) {
     if(path.empty())return {};
     double sr=0;int channels=0;
-    auto samples=nam::detail::load_wav_ir(std::filesystem::path(path),sr,channels);
+    auto samples=nam::detail::load_wav_ir(std::filesystem::u8path(path),sr,channels);
     if(channels!=1||!std::isfinite(sr)||sr<8000||sr>384000||samples.empty())
         throw std::runtime_error("IR must be mono WAV with valid sample rate");
     if(sr!=rate){
@@ -270,8 +286,11 @@ struct Chain {
     }
 };
 }
-int main(int argc,char** argv) {
+int run_engine(int argc,char** argv) {
     try {
+        #ifdef TON3K_PORTABLE_AUDIO
+        if(argc==2&&std::string(argv[1])=="--list-devices"){desktop_audio::list_devices();return 0;}
+#endif
         auto o=parse(argc,argv); auto initial=std::make_unique<Chain>(o); Chain& chain=*initial;
         if(!o.render_in.empty() || !o.render_out.empty()){
             // Offline path uses the identical production Chain and block size.
@@ -279,9 +298,9 @@ int main(int argc,char** argv) {
                 throw std::runtime_error("Offline render requires both paths and audio mode");
             if(std::filesystem::exists(o.render_out))
                 throw std::runtime_error("Render output already exists");
-            std::ifstream in(o.render_in,std::ios::binary);
+            std::ifstream in(std::filesystem::u8path(o.render_in),std::ios::binary);
             if(!in)throw std::runtime_error("Cannot open render input");
-            std::ofstream out(o.render_out,std::ios::binary);
+            std::ofstream out(std::filesystem::u8path(o.render_out),std::ios::binary);
             if(!out)throw std::runtime_error("Cannot open render output");
             size_t frames=0;
             while(in.read(reinterpret_cast<char*>(chain.x),block*sizeof(float))){
@@ -343,10 +362,15 @@ int main(int argc,char** argv) {
             return 0;
         }
         std::signal(SIGINT,stop);std::signal(SIGTERM,stop);
+#ifdef TON3K_PORTABLE_AUDIO
+        desktop_audio::Session session;
+        desktop_audio::Stream audio(o.device,rate,block,periods);
+#else
         auto cap=open_pcm(o.device.c_str(),SND_PCM_STREAM_CAPTURE);
         auto play=open_pcm(o.device.c_str(),SND_PCM_STREAM_PLAYBACK);
+#endif
         int32_t buf[1024]{};
-        std::signal(SIGPIPE,SIG_IGN);
+        ignore_sigpipe();
         auto current=std::move(initial);
         LiveRigLoader<Chain> loader(o.rig_fd,o.rig_ack_fd,[&](const std::string& line){
             auto args=nlohmann::json::parse(line).get<std::vector<std::string>>();
@@ -359,6 +383,7 @@ int main(int argc,char** argv) {
         });
         bool fade_in=false;
         // Pin only the realtime thread; the rig loader was created before affinity changes.
+#ifdef __linux__
         const char* affinity=std::getenv("RPIT3K_AUDIO_AFFINITY");
         cpu_set_t allowed;
         CPU_ZERO(&allowed);
@@ -372,10 +397,11 @@ int main(int argc,char** argv) {
         sp.sched_priority=60;
         if(sched_setscheduler(0,SCHED_FIFO,&sp)<0)
             std::cerr<<"Realtime scheduling unavailable; continuing with normal priority\n";
+#endif
         // Private nonblocking stdin pipe from the controller; fixed storage, bounded work.
-        if(o.live){int flags=fcntl(STDIN_FILENO,F_GETFL);if(flags<0||fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)<0)throw std::runtime_error("Cannot configure live controls");}
+        if(o.live)nonblocking(STDIN_FILENO,"Cannot configure live controls");
         PracticeMetronome metronome;
-        if(o.practice_fd>=0){int flags=fcntl(o.practice_fd,F_GETFL);if(flags<0||fcntl(o.practice_fd,F_SETFL,flags|O_NONBLOCK)<0)throw std::runtime_error("Practice pipe");}
+        if(o.practice_fd>=0)nonblocking(o.practice_fd,"Practice pipe");
         float backing[1024]{}; unsigned backing_used=0; bool backing_enabled=false; float backing_gain=.25f;
         char line[512]{}; unsigned used=0; bool overflow=false;
         auto poll_controls=[&]{
@@ -397,7 +423,7 @@ int main(int argc,char** argv) {
                 }else if(used<sizeof(line)-1)line[used++]=buf[k];else overflow=true;
             }
         };
-        if(o.meter_fd>=0){int flags=fcntl(o.meter_fd,F_GETFL);if(flags<0||fcntl(o.meter_fd,F_SETFL,flags|O_NONBLOCK)<0)throw std::runtime_error("Cannot configure meter pipe");std::signal(SIGPIPE,SIG_IGN);}
+        if(o.meter_fd>=0){nonblocking(o.meter_fd,"Cannot configure meter pipe");ignore_sigpipe();}
         float meter[2]{}; unsigned meter_frames=0;
         unsigned xruns=0, measured=0, late=0, clipped=0;
         double total_us=0,worst_us=0,in_peak=0,out_peak=0;
@@ -406,6 +432,9 @@ int main(int argc,char** argv) {
         auto report_pcm_delay=[&](bool valid) {
             // Ordinary meter frames contain nonnegative peaks. Negative pairs
             // report PCM delay in ms, with -1 marking an unavailable direction.
+#ifdef TON3K_PORTABLE_AUDIO
+            const auto delay=audio.stream_delay(valid);
+#else
             const auto delay_ms=[&](snd_pcm_t* pcm) {
                 snd_pcm_sframes_t frames;
                 if(!valid||snd_pcm_state(pcm)!=SND_PCM_STATE_RUNNING||
@@ -413,24 +442,33 @@ int main(int argc,char** argv) {
                 return -2.f-static_cast<float>(1000.0*frames/rate);
             };
             const float delay[]={delay_ms(cap.get()),delay_ms(play.get())};
-            (void)write(o.meter_fd,delay,sizeof(delay));
+#endif
+            (void)write(o.meter_fd,std::data(delay),sizeof(delay));
         };
         auto restart=[&] {
+#ifdef TON3K_PORTABLE_AUDIO
+            audio.restart();
+#else
             snd_pcm_drop(play.get());snd_pcm_drop(cap.get());
             check(snd_pcm_prepare(cap.get()),"prepare capture");
             check(snd_pcm_prepare(play.get()),"prepare playback");
             check(snd_pcm_start(cap.get()),"start capture");
+#endif
         };
         restart();
-        std::cerr<<"ALSA started: 48 kHz / "<<block<<" frames / "<<periods<<" periods; Ctrl+C to stop\n";
+        std::cerr<<"Audio started: 48 kHz / "<<block<<" frames / "<<periods<<" periods; Ctrl+C to stop\n";
         while(running){
             unsigned got=0;
             bool failed=false;
             while(got<block && running){
+                #ifdef TON3K_PORTABLE_AUDIO
+                auto n=audio.capture(buf+got*2,block-got);
+#else
                 auto n=snd_pcm_readi(cap.get(),buf+got*2,block-got);
+#endif
                 if(n==-EINTR)continue;
-                if(n==-EPIPE || n==-ESTRPIPE){failed=true;break;}
-                if(n<0)check(static_cast<int>(n),"capture");
+                if(recoverable_audio_error(n)){failed=true;break;}
+                if(n<0)throw std::runtime_error("Audio capture failed: "+std::to_string(n));
                 if(n==0)continue;
                 got+=n;
             }
@@ -472,10 +510,14 @@ int main(int argc,char** argv) {
                 }
                 unsigned done=0;
                 while(done<block&&running){
+                    #ifdef TON3K_PORTABLE_AUDIO
+                    auto w=audio.playback(buf+done*2,block-done);
+#else
                     auto w=snd_pcm_writei(play.get(),buf+done*2,block-done);
+#endif
                     if(w==-EINTR)continue;
-                    if(w==-EPIPE || w==-ESTRPIPE){failed=true;break;}
-                    if(w<0)check(static_cast<int>(w),"playback");
+                    if(recoverable_audio_error(w)){failed=true;break;}
+                    if(w<0)throw std::runtime_error("Audio playback failed: "+std::to_string(w));
                     if(w==0)continue;
                     done+=w;
                 }
@@ -492,11 +534,34 @@ int main(int argc,char** argv) {
             }
             if(failed && running){
                 ++xruns;
-                if(xruns<=5 || xruns%100==0)std::cerr<<"ALSA xrun/restart #"<<xruns<<"\n";
+                if(xruns<=5 || xruns%100==0)std::cerr<<"Audio xrun/restart #"<<xruns<<"\n";
                 restart();
             }
         }
-        std::cerr<<"ALSA xruns/restarts: "<<xruns<<"\n";
+        std::cerr<<"Audio xruns/restarts: "<<xruns<<"\n";
+#ifndef TON3K_PORTABLE_AUDIO
         snd_pcm_drop(play.get());snd_pcm_drop(cap.get());
+#endif
     } catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+    return 0;
 }
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+    std::vector<std::string> strings;
+    strings.reserve(argc);
+    for (int i=0;i<argc;++i) {
+        const int size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,argv[i],-1,nullptr,0,nullptr,nullptr);
+        if (size<=0) return 1;
+        std::string utf8(size,'\0');
+        if (!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,argv[i],-1,utf8.data(),size,nullptr,nullptr)) return 1;
+        utf8.pop_back();
+        strings.push_back(std::move(utf8));
+    }
+    std::vector<char*> arguments;
+    for (auto& value:strings) arguments.push_back(value.data());
+    return run_engine(argc,arguments.data());
+}
+#else
+int main(int argc,char** argv) { return run_engine(argc,argv); }
+#endif

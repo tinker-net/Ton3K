@@ -1,3 +1,20 @@
-# TON3K Standalone
+# Ton3K Standalone 0.51
 
-Use the [Standalone guide](../README-GENERAL.md) and [Debian packages](../packaging/README.md). The current source remains on [rpi-general](https://github.com/tinker-net/RPiT3K/tree/rpi-general) at 2e976fd1ae91e1a08a03993fd990145e93c5e21a. It is intentionally not built from the PiSound controller. See [architecture](../docs/ARCHITECTURE.md).
+Desktop implementation based on the immutable Base 0.51 Beta 1 tag (`5ed1280`).
+The desktop host owns device selection, application data, file dialogs and the
+window. It starts the Base controller in-process and embeds the Base view.
+The local server uses a random port and per-session authentication. Desktop audio
+uses the production Base DSP at 48 kHz with ALSA on Linux and PortAudio on macOS
+and Windows. The older JUCE prototypes are in the Standalone history.
+
+The shared application contains the dual NAM stages and IRs, effects, tuner,
+Smart Library, presets, backups, TONE3000 and Practice (transcription,
+metronome and Guitar Pro). The audio backend is NAM Core on desktop. Platform
+power, Blokas controls, the Pi fallback hotspot and the appliance package
+updater are hardware or OS features. Desktop release installation is separate.
+
+The validation workflow builds Windows x64, macOS arm64 and Intel, and Linux
+amd64 and arm64 from one commit. It checks Base DSP, the packaged WebEngine
+window, the 48 kHz engine and the FFmpeg tempo/pitch filter. Physical audio,
+input/output selection, cloud login and sustained practice playback need
+platform acceptance before the complete release is published.
