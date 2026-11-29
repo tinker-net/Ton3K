@@ -64,7 +64,9 @@ def monitor(api, seconds):
     start = time.monotonic()
     while True:
         state = api("/api/status")
-        check(state["running"] and state["active"] is not None, "Audio no está activo en un preset")
+        check(state["running"] and state["active"] is not None,
+              "Enciende Audio en Ton3K y selecciona un preset antes de medir" if not samples
+              else "Audio dejó de estar activo durante la medición")
         samples.append((state["active"], state["telemetry"]))
         if time.monotonic() - start >= seconds:
             break
@@ -163,6 +165,28 @@ def isolate(root, test):
             proc.stdout.close()
 
 
+def find_root():
+    candidates = []
+    for service in ("rpit3k.service", "rpi-ton3k-pisound.service"):
+        try:
+            result = subprocess.run(
+                ["systemctl", "show", service, "--property=ActiveState,WorkingDirectory"],
+                capture_output=True, text=True, timeout=3,
+            )
+        except (OSError, subprocess.SubprocessError):
+            break
+        values = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+        working = values.get("WorkingDirectory")
+        if result.returncode == 0 and values.get("ActiveState") == "active" and working:
+            candidates.append(Path(working))
+    packaged = Path("/usr/lib/rpi-ton3k")
+    candidates.extend((Path.cwd(), Path(__file__).resolve().parent.parent, packaged))
+    for root in candidates:
+        if (root / "rpi/server.py").is_file() and (root / "build-rpi/rpit3k").is_file():
+            return root
+    raise ValueError("No encuentro la instalación. Indica la carpeta del repositorio con --root /ruta/a/Ton3K")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, help="Raíz de Base, si no se ejecuta desde el repositorio")
@@ -173,8 +197,6 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.escucha <= 1800 or not 1 <= args.port <= 65535:
         parser.error("Duración o puerto fuera de rango")
-    roots = (Path.cwd(), Path(__file__).resolve().parent.parent, Path("/usr/lib/rpi-ton3k"))
-    root = args.root or next((path for path in roots if (path / "build-rpi/rpit3k").is_file()), roots[-1])
     api = client(args.port, f"{args.usuario}:{getpass.getpass()}" if args.usuario else None)
     lines = []
 
@@ -199,7 +221,7 @@ def main():
     else:
         record("PENDIENTE", "Telemetría con PiSound real", "Ejecuta con --escucha 300 mientras tocas")
     try:
-        isolate(root.resolve(), test)
+        isolate((args.root or find_root()).resolve(), test)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         record("FALLO", "Sesión aislada", str(error))
     record("MANUAL", "Validación física", "Oír cortes, probar gestos y LED, hotspot, apagado y GP8 propio")
