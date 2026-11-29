@@ -5,7 +5,6 @@ from pathlib import Path
 import platform
 import plistlib
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -23,7 +22,7 @@ def command(*args, **kwargs):
     subprocess.run(args, check=True, cwd=ROOT, **kwargs)
 
 
-def stage_application(stage):
+def stage_application(stage, version=VERSION):
     for name in ("rpi", "build-rpi", "bin", "licenses"):
         (stage/name).mkdir()
     for name in ("server.py", "practice.py", "tonecloud.py", "data_backup.py", "release_update.py",
@@ -33,7 +32,7 @@ def stage_application(stage):
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     (stage/"rpi/build-info.json").write_text(json.dumps({
         "edition": f"Ton3K Standalone {platform.system()}",
-        "version": VERSION, "commit": commit, "base_commit": BASE_COMMIT,
+        "version": version, "commit": commit, "base_commit": BASE_COMMIT,
     }), encoding="utf-8")
     engine_dir = ROOT/"build-rpi"/"Release" if WINDOWS else ROOT/"build-rpi"
     shutil.copy2(engine_dir/ENGINE, stage/"build-rpi"/ENGINE)
@@ -86,12 +85,8 @@ def freeze(stage):
 
 
 def smoke(executable):
-    with tempfile.TemporaryDirectory(prefix="ton3k smoke ") as data, socket.socket() as occupied:
+    with tempfile.TemporaryDirectory(prefix="ton3k smoke ") as data:
         runner = ["xvfb-run", "-a"] if not (MAC or WINDOWS) else []
-        if WINDOWS:
-            occupied.bind(("127.0.0.1", 0))
-            occupied.listen()
-            (Path(data)/"local-port.json").write_text(str(occupied.getsockname()[1]), encoding="utf-8")
         diagnostic = Path(data)/"startup.log"
         env={**os.environ, "TON3K_SMOKE_LOG": str(diagnostic)}
         if runner:
@@ -106,13 +101,7 @@ def smoke(executable):
 
 
 def distribute(output):
-    if WINDOWS:
-        directory = ROOT/"dist/Ton3K"
-        archive = shutil.make_archive(str(output/"Ton3K-Standalone-Windows-x64"), "zip", directory.parent, directory.name)
-        with tempfile.TemporaryDirectory(prefix="Ton3K extracted ") as extracted:
-            shutil.unpack_archive(archive, extracted)
-            smoke(Path(extracted)/"Ton3K/Ton3K.exe")
-    elif MAC:
+    if MAC:
         app = ROOT/"dist/Ton3K.app"
         plist = app/"Contents/Info.plist"
         info = plistlib.loads(plist.read_bytes())
@@ -151,6 +140,9 @@ def distribute(output):
 
 
 if __name__ == "__main__":
+    if WINDOWS:
+        command(sys.executable, str(ROOT/"desktop/package_windows.py"))
+        raise SystemExit(0)
     output = ROOT/"packages"
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ton3k-runtime-") as temporary:

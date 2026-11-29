@@ -1,0 +1,84 @@
+name: Ton3K Standalone Windows
+on:
+  push:
+    tags: [standalone-v0.51-preview.3]
+    branches: [standalone]
+    paths: ['desktop/**', 'rpi/**', '.github/workflows/standalone-windows.yml']
+concurrency:
+  group: standalone-windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Install packaging tools
+        shell: pwsh
+        run: |
+          choco install ffmpeg innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bootstrap = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+          $signature = Get-AuthenticodeSignature $bootstrap
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+            throw 'WebView2 bootstrapper did not have a valid Microsoft signature.'
+          }
+          "TON3K_WEBVIEW2_BOOTSTRAP=$bootstrap" >> $env:GITHUB_ENV
+      - name: Compile and test the shared audio engine
+        shell: bash
+        run: |
+          set -e
+          git clone https://github.com/sdatkinson/NeuralAmpModelerCore.git
+          git -C NeuralAmpModelerCore checkout d3189ed482ded880c128bf312941266c4fa5ceec
+          git -C NeuralAmpModelerCore submodule update --init --recursive
+          bash rpi/install-score-reader.sh
+          python -m pip install pyinstaller==6.19.0 psutil==7.2.2
+          cmake -S rpi -B build-rpi -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DRPIT3K_EMBEDDED=OFF -DTON3K_PORTABLE_AUDIO=ON
+          cmake --build build-rpi --config Release --parallel 2
+          ctest --test-dir build-rpi -C Release --output-on-failure
+          node rpi/smart_ir_test.js
+          cp build-rpi/Release/rpit3k.exe build-rpi/
+          python desktop/smoke.py
+      - name: Build, install, open the native app and uninstall it
+        run: python desktop/package_windows.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ton3k-windows-installer
+          path: packages/Ton3K-Standalone-Windows-x64-Setup.exe
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/tags/standalone-v0.51-preview.3'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ton3k-windows-installer
+          path: release-assets
+      - name: Publish the verified Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          asset=Ton3K-Standalone-Windows-x64-Setup.exe
+          test -s "$asset"
+          sha256sum "$asset" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Ton3K Standalone 0.51 · Windows Preview 3" \
+            --notes-file ../standalone/RELEASE-WINDOWS-PREVIEW-3.md "$asset" SHA256SUMS

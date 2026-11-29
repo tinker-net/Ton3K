@@ -191,6 +191,16 @@ class DesktopHandler(base.Handler):
 
     def handle_get(self):
         path = urlsplit(self.path).path
+        if path == "/desktop/api/devices" and os.environ.get("TON3K_WINDOWS_HOST") == "1":
+            if self.authorized():
+                controller = self.server.controller
+                try:
+                    with controller.lock:
+                        devices = controller.devices()
+                        self.send(200, dict(current=controller.args.device, devices=devices))
+                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                    self.send(400, dict(error=str(error)))
+            return
         if path in ("/api/practice", "/api/scores", "/favicon.ico"):
             if not self.authorized():
                 return
@@ -208,7 +218,26 @@ class DesktopHandler(base.Handler):
         super().handle_get()
 
     def handle_post(self):
-        if urlsplit(self.path).path in ("/api/update/install", "/api/poweroff", "/api/reboot",
+        path = urlsplit(self.path).path
+        if path in ("/desktop/api/library", "/desktop/api/devices") and os.environ.get("TON3K_WINDOWS_HOST") == "1":
+            if not self.authorized():
+                return
+            if self.headers.get("X-RPiT3K") != "1":
+                self.send(403, dict(error="Missing request header"))
+                return
+            controller = self.server.controller
+            try:
+                value = json.loads(self.body(65536))
+                with controller.lock:
+                    if path == "/desktop/api/library":
+                        controller.select_library(value["folder"])
+                    else:
+                        controller.change_device(value["device"])
+                self.send(200, dict(ok=True))
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                self.send(400, dict(error=str(error)))
+            return
+        if path in ("/api/update/install", "/api/poweroff", "/api/reboot",
                                           "/api/upload", "/api/practice/import", "/api/scores/import",
                                           "/api/move", "/api/rename", "/api/delete", "/api/folder"):
             if self.authorized():

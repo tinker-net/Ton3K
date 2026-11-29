@@ -2,7 +2,6 @@ name: Ton3K Standalone 0.51
 on:
   push:
     branches: [standalone]
-    tags: [standalone-v0.51-preview.2]
     paths: ['desktop/**', 'rpi/**', '.github/workflows/standalone-desktop.yml']
   workflow_dispatch:
 concurrency:
@@ -16,7 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: windows-2022, name: windows-x64}
           - {runner: macos-15, name: macos-arm64}
           - {runner: macos-15-intel, name: macos-x86_64}
           - {runner: ubuntu-24.04, name: linux-amd64}
@@ -35,10 +33,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev ffmpeg xvfb xauth libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libminizip1t64 libxkbcommon-x11-0 libnss3 libegl1 libgl1 libx11-xcb1 libxcomposite1
-      - name: Install Windows FFmpeg
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: choco install ffmpeg -y --no-progress
       - name: Install macOS FFmpeg
         if: runner.os == 'macOS'
         run: |
@@ -64,11 +58,7 @@ jobs:
           node rpi/smart_ir_test.js
       - name: Verify desktop controller sessions, practice and backup
         shell: bash
-        run: |
-          if [[ "${{ runner.os }}" == Windows ]]; then
-            cp build-rpi/Release/rpit3k.exe build-rpi/
-          fi
-          python desktop/smoke.py
+        run: python desktop/smoke.py
       - name: Build and smoke-test the installed application
         run: python desktop/package.py
       - uses: actions/upload-artifact@v4
@@ -76,36 +66,3 @@ jobs:
           name: ton3k-standalone-${{ matrix.name }}
           path: packages/*
           if-no-files-found: error
-
-  publish-preview-2:
-    if: github.ref == 'refs/tags/standalone-v0.51-preview.2'
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: ton3k-standalone-*
-          merge-multiple: true
-          path: release-assets
-      - name: Publish verified desktop packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd release-assets
-          assets=(
-            Ton3K-Standalone-Windows-x64.zip
-            Ton3K-Standalone-macOS-arm64.dmg
-            Ton3K-Standalone-macOS-x86_64.dmg
-            ton3k-standalone_0.51.standalone2_amd64.deb
-            ton3k-standalone_0.51.standalone2_arm64.deb
-          )
-          for asset in "${assets[@]}"; do test -s "$asset"; done
-          sha256sum "${assets[@]}" > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
-            --title "Ton3K Standalone 0.51 · Preview 2" \
-            --notes-file ../standalone/RELEASE-0.51-PREVIEW-2.md "${assets[@]}" SHA256SUMS
