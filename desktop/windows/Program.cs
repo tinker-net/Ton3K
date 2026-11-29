@@ -110,8 +110,9 @@ internal sealed class Ton3kWindow : Form
             username = info.RootElement.GetProperty("username").GetString()!;
             password = info.RootElement.GetProperty("password").GetString()!;
             api.BaseAddress = origin;
-            api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+            var auth = new AuthenticationHeaderValue("Basic",
                 Convert.ToBase64String(Encoding.UTF8.GetBytes($"{username}:{password}")));
+            api.DefaultRequestHeaders.Authorization = auth;
             api.DefaultRequestHeaders.Add("X-RPiT3K", "1");
 
             Log("Audio service ready. WebView2 runtime: " + CoreWebView2Environment.GetAvailableBrowserVersionString());
@@ -121,6 +122,14 @@ internal sealed class Ton3kWindow : Form
             var core = view.CoreWebView2;
             Log("WebView2 initialized.");
             core.Settings.AreDevToolsEnabled = false;
+            // Supply credentials before the request so WebView2 doesn't rely on its sign-in UI.
+            core.AddWebResourceRequestedFilter(origin.AbsoluteUri + "*", CoreWebView2WebResourceContext.All,
+                CoreWebView2WebResourceRequestSourceKinds.All);
+            core.WebResourceRequested += (_, e) =>
+            {
+                if (IsLocal(e.Request.Uri))
+                    e.Request.Headers.SetHeader("Authorization", auth.ToString());
+            };
             core.BasicAuthenticationRequested += (_, e) =>
             {
                 if (!IsLocal(e.Uri)) { e.Cancel = true; return; }
