@@ -25,6 +25,7 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - env:
           TON3K_UPDATE_PUBLIC_KEY: ${{ vars.TON3K_UPDATE_PUBLIC_KEY }}
+        shell: bash
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             [[ "$GITHUB_REF_NAME" =~ ^base-v([0-9]+[.][0-9]+)-beta[.]([1-9][0-9]*)$ ]] || exit 1
@@ -91,6 +92,8 @@ jobs:
             tag="$GITHUB_REF_NAME"
             title="Ton3K Base ${BASH_REMATCH[1]} Beta ${BASH_REMATCH[2]}"
             release_args=(--verify-tag)
+            version="${BASH_REMATCH[1]}~beta${BASH_REMATCH[2]}"
+            for f in *.deb; do test "$(dpkg-deb -f "$f" Version)" = "$version"; done
             notes="Score opens by default in Practice, and the last system fills the score width. "
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${release_args[@]}" --prerelease --title "$title" --notes "${notes}Four Debian 13 packages: PiSound Pi 5, General Pi 5 (ALSA without PiSound), General portable ARM64 and General x86-64. Both Pi 5 packages use Cortex-A76 and automatic Embedded/Core selection. The portable builds use NAM Core. Physical validation pending. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')
