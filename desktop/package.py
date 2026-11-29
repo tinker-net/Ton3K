@@ -47,9 +47,20 @@ def stage_application(stage):
     for license_file in (ROOT/"build-rpi/_deps/portaudio-src").glob("LICENSE*"):
         shutil.copy2(license_file, stage/"licenses"/f"PortAudio-{license_file.name}")
     if WINDOWS or MAC:
-        for tool in ("ffmpeg", "ffprobe"):
-            source = shutil.which(tool)
-            if source is None:
+        tools = {}
+        if WINDOWS:
+            chocolatey = Path(os.environ.get("ChocolateyInstall", r"C:\ProgramData\chocolatey"))
+            candidates = sorted((chocolatey/"lib/ffmpeg/tools").rglob("bin/ffmpeg.exe"))
+            if len(candidates) != 1:
+                raise RuntimeError("Expected one real FFmpeg distribution inside the Chocolatey package")
+            ffmpeg_root = candidates[0].parent.parent
+            tools = {name: ffmpeg_root/"bin"/(name+".exe") for name in ("ffmpeg", "ffprobe")}
+            for license_file in ffmpeg_root.glob("LICENSE*"):
+                shutil.copy2(license_file, stage/"licenses"/f"FFmpeg-{license_file.name}")
+        else:
+            tools = {tool: shutil.which(tool) for tool in ("ffmpeg", "ffprobe")}
+        for tool, source in tools.items():
+            if source is None or not Path(source).is_file():
                 raise RuntimeError(f"{tool} must be available to package the app")
             name = tool+".exe" if WINDOWS else tool
             shutil.copy2(source, stage/"bin"/name)

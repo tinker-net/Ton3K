@@ -793,7 +793,7 @@ class Handler(BaseHTTPRequestHandler):
                     lambda: not server.maintenance and not server.requests_active, timeout=1
                 )
             else:
-                ready=not server.maintenance
+                ready=server.maintenance_condition.wait_for(lambda: not server.maintenance, timeout=1)
             if ready:
                 if maintenance:server.maintenance=True
                 server.requests_active+=1
