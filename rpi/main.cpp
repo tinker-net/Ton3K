@@ -402,6 +402,19 @@ int main(int argc,char** argv) {
         unsigned xruns=0, measured=0, late=0, clipped=0;
         double total_us=0,worst_us=0,in_peak=0,out_peak=0;
         auto report_at=std::chrono::steady_clock::now();
+        auto next_delay_report=report_at;
+        auto report_pcm_delay=[&](bool valid) {
+            // Ordinary meter frames contain nonnegative peaks. Negative pairs
+            // report PCM delay in ms, with -1 marking an unavailable direction.
+            const auto delay_ms=[&](snd_pcm_t* pcm) {
+                snd_pcm_sframes_t frames;
+                if(!valid||snd_pcm_state(pcm)!=SND_PCM_STATE_RUNNING||
+                   snd_pcm_delay(pcm,&frames)<0||frames<0) return -1.f;
+                return -2.f-static_cast<float>(1000.0*frames/rate);
+            };
+            const float delay[]={delay_ms(cap.get()),delay_ms(play.get())};
+            (void)write(o.meter_fd,delay,sizeof(delay));
+        };
         auto restart=[&] {
             snd_pcm_drop(play.get());snd_pcm_drop(cap.get());
             check(snd_pcm_prepare(cap.get()),"prepare capture");
@@ -469,6 +482,10 @@ int main(int argc,char** argv) {
             }
             if(!failed && o.meter_fd>=0){meter_frames+=block;if(meter_frames>=2400){const auto n=write(o.meter_fd,meter,sizeof(meter));if(n<0&&errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR){close(o.meter_fd);o.meter_fd=-1;}meter[0]=meter[1]=0;meter_frames=0;}}
             auto now=std::chrono::steady_clock::now();
+            if(o.meter_fd>=0&&(failed||now>=next_delay_report)){
+                report_pcm_delay(!failed);
+                next_delay_report=failed?now:now+std::chrono::seconds(1);
+            }
             if(measured && now-report_at>=std::chrono::seconds(5)){
                 std::cerr<<"DSP mean_us="<<total_us/measured<<" max_us="<<worst_us<<" deadline_us="<<1e6*block/rate<<" blocks="<<measured<<" late="<<late<<" xruns="<<xruns<<" in_peak="<<in_peak<<" out_peak="<<out_peak<<" clipped_samples="<<clipped<<" NAM="<<bool(current->a)<<" IR="<<bool(current->ir)<<" IR2="<<bool(current->ir2)<<"\n";
                 measured=late=clipped=0;total_us=worst_us=in_peak=out_peak=0;report_at=now;

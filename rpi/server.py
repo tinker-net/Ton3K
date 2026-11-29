@@ -463,7 +463,12 @@ class Controller:
                         a,b=struct.unpack("=ff",pending[:8])
                         pending=pending[8:]
                         if self.proc is proc:
-                            self.meter=(proc,time.monotonic(),a,b)
+                            if a < 0 and b < 0:
+                                proc.rpit3k_pcm_delay=(
+                                    time.monotonic(), -a-2 if a<=-2 else None, -b-2 if b<=-2 else None
+                                )
+                            else:
+                                self.meter=(proc,time.monotonic(),a,b)
         except OSError:
             pass
 
@@ -653,7 +658,11 @@ class Controller:
         try: temp=round(int(Path("/sys/class/thermal/thermal_zone0/temp").read_text())/1000,1)
         except (OSError,ValueError): temp=None
         b,p=self.settings["buffer"],self.settings["periods"]
-        return dict(cpu=self.cpu_pct,temp=temp,buffer=b,periods=p,period_ms=b/48,buffer_ms=b*p/48,**self.xrun_status())
+        proc=self.proc
+        delay=getattr(proc,"rpit3k_pcm_delay",None) if proc is not None and proc.poll() is None else None
+        capture,playback=delay[1:] if delay and time.monotonic()-delay[0]<2.5 else (None,None)
+        return dict(cpu=self.cpu_pct,temp=temp,buffer=b,periods=p,period_ms=b/48,buffer_ms=b*p/48,
+                    capture_delay_ms=capture,playback_delay_ms=playback,**self.xrun_status())
 
     def button_status(self):
         return dict(presets={k:dict(v) for k,v in self.presets.items()},active=self.active,settings=dict(self.settings),running=self.proc is not None and self.proc.poll() is None,button_revision=getattr(self,"button_revision",0))
