@@ -92,10 +92,14 @@ class DesktopHandler(base.Handler):
 def desktop_session(data, app_dir, device=None):
     device_file = app_dir / "device.json"
     current = device or (json.loads(device_file.read_text()) if device_file.is_file() else "default")
+    port_file = app_dir / "local-port.json"
+    port = json.loads(port_file.read_text()) if port_file.is_file() else 0
     args = SimpleNamespace(data=str(data), device=current, device_file=device_file, disable_cloud=False)
     os.environ.pop("RPIT3K_ENABLE_POWEROFF", None)
-    with base.ThreadingHTTPServer(("127.0.0.1", 0), DesktopHandler) as server:
+    with base.ThreadingHTTPServer(("127.0.0.1", port), DesktopHandler) as server:
         server.controller = DesktopController(args)
+        if not port:
+            server.controller.write_json(port_file, server.server_port)
         server.maintenance_condition = Lock()
         server.maintenance = False
         server.requests_active = 0
@@ -121,9 +125,25 @@ def main():
     app_dir = options.data.expanduser().resolve()
     app_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=app_dir/"desktop.log", level=logging.INFO, encoding="utf-8")
+    from PySide6.QtCore import QLockFile
+    from PySide6.QtWidgets import QApplication, QMessageBox
     from window import run
-    with desktop_session(app_dir/"data", app_dir, options.device) as session:
-        return run(session, app_dir, options.smoke_test)
+    application = QApplication([sys.argv[0]])
+    application.setApplicationName("Ton3K Standalone")
+    lock = QLockFile(str(app_dir/"instance.lock"))
+    lock.setStaleLockTime(0)
+    if not lock.tryLock():
+        if not options.smoke_test:
+            QMessageBox.information(None, "Ton3K Standalone", "Ton3K is already using this data directory.")
+        return 1
+    try:
+        with desktop_session(app_dir/"data", app_dir, options.device) as session:
+            return run(application, session, app_dir, options.smoke_test)
+    except OSError as error:
+        logging.exception("Desktop launch failed")
+        if not options.smoke_test:
+            QMessageBox.critical(None, "Ton3K Standalone", str(error))
+        return 1
 
 
 if __name__ == "__main__":

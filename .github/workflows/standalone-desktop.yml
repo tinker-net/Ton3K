@@ -58,6 +58,13 @@ jobs:
           cmake --build build-rpi --config Release --parallel 2
           ctest --test-dir build-rpi -C Release --output-on-failure
           node rpi/smart_ir_test.js
+      - name: Verify desktop controller sessions, practice and backup
+        shell: bash
+        run: |
+          if [[ "${{ runner.os }}" == Windows ]]; then
+            cp build-rpi/Release/rpit3k.exe build-rpi/
+          fi
+          python desktop/smoke.py
       - name: Build and smoke-test the installed application
         run: python desktop/package.py
       - uses: actions/upload-artifact@v4

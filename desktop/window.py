@@ -6,7 +6,7 @@ import sys
 
 from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
                               QFileDialog, QFormLayout, QMainWindow, QMessageBox)
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -136,9 +136,7 @@ class LocalPage(QWebEnginePage):
         return [path] if path else []
 
 
-def run(session, app_dir, smoke):
-    app = QApplication([sys.argv[0]])
-    app.setApplicationName("Ton3K Standalone")
+def run(app, session, app_dir, smoke):
     window = MainWindow(session, app_dir)
     if smoke:
         def ready(ok):

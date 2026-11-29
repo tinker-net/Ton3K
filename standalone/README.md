@@ -3,7 +3,7 @@
 Desktop implementation based on the immutable Base 0.51 Beta 1 tag (`5ed1280`).
 The desktop host owns device selection, application data, file dialogs and the
 window. It starts the Base controller in-process and embeds the Base view.
-The local server uses a random port and per-session authentication. Desktop audio
+The local server uses an installation-specific port to preserve browser settings and per-session authentication. Desktop audio
 uses the production Base DSP at 48 kHz with ALSA on Linux and PortAudio on macOS
 and Windows. The older JUCE prototypes are in the Standalone history.
 
