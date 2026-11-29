@@ -1,0 +1,55 @@
+name: Publish Standalone 0.51 Preview 1
+on:
+  push:
+    branches: [standalone]
+    paths: ['.github/workflows/publish-standalone-051.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VALIDATED_RUN: '46210319933'
+      VALIDATED_COMMIT: ab021b4afb555b210c8a2c8c01fa8c591cd71c45
+      RELEASE_TAG: standalone-v0.51-preview.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify the release source and completed matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$VALIDATED_COMMIT" HEAD
+          git diff --quiet "$VALIDATED_COMMIT" HEAD -- rpi desktop
+          test "$(gh run view "$VALIDATED_RUN" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$VALIDATED_COMMIT:success"
+          test "$(gh run view "$VALIDATED_RUN" --json jobs --jq '[.jobs[]|select(.conclusion=="success")]|length')" = 5
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ env.VALIDATED_RUN }}
+          github-token: ${{ github.token }}
+          pattern: ton3k-standalone-*
+          merge-multiple: true
+          path: release-assets
+      - name: Validate and publish the five desktop packages together
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          assets=(
+            Ton3K-Standalone-Windows-x64.zip
+            Ton3K-Standalone-macOS-arm64.dmg
+            Ton3K-Standalone-macOS-x86_64.dmg
+            ton3k-standalone_0.51.standalone1_amd64.deb
+            ton3k-standalone_0.51.standalone1_arm64.deb
+          )
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq "${#assets[@]}"
+          for f in "${assets[@]}"; do test -s "$f"; done
+          for f in *.deb; do test "$(dpkg-deb -f "$f" Version)" = '0.51~standalone1'; done
+          sha256sum "${assets[@]}" > SHA256SUMS
+          gh release create "$RELEASE_TAG" --target "$VALIDATED_COMMIT" --prerelease \
+            --title "Ton3K Standalone 0.51 · Preview 1" --notes-file ../standalone/RELEASE-0.51.md \
+            "${assets[@]}" SHA256SUMS
