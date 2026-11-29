@@ -225,6 +225,7 @@ def run(app, session, app_dir, root, smoke):
     def renderer_stopped(status, code):
         failed(f"The interface renderer stopped ({status.name}, code {code}).")
 
+    probe.timeout.connect(check_interface)
     window.page.renderProcessTerminated.connect(renderer_stopped)
     window.view.loadFinished.connect(loaded)
     startup_timeout.timeout.connect(lambda: failed("The interface did not finish starting."))
