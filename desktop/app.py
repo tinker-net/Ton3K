@@ -132,7 +132,7 @@ def main():
     application.setApplicationName("Ton3K Standalone")
     lock = QLockFile(str(app_dir/"instance.lock"))
     lock.setStaleLockTime(0)
-    if not lock.tryLock():
+    if not lock.tryLock(0):
         if not options.smoke_test:
             QMessageBox.information(None, "Ton3K Standalone", "Ton3K is already using this data directory.")
         return 1
