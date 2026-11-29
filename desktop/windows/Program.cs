@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -274,7 +273,8 @@ internal sealed class Ton3kWindow : Form
 
     private async Task Update(string route, object value)
     {
-        using var response = await api.PostAsJsonAsync(route, value, closing.Token);
+        using var payload = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json");
+        using var response = await api.PostAsync(route, payload, closing.Token);
         using var body = await ReadResponse(response);
     }
 
