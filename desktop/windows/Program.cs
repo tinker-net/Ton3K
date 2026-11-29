@@ -96,7 +96,7 @@ internal sealed class Ton3kWindow : Form
             start.ArgumentList.Add("--data");
             start.ArgumentList.Add(data);
             backend = Process.Start(start) ?? throw new InvalidOperationException("Could not start the audio service.");
-            backend.ErrorDataReceived += (_, e) => { if (e.Data is not null) Trace.WriteLine(e.Data); };
+            backend.ErrorDataReceived += (_, e) => { if (e.Data is not null) Log(e.Data); };
             backend.BeginErrorReadLine();
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
@@ -114,10 +114,12 @@ internal sealed class Ton3kWindow : Form
                 Convert.ToBase64String(Encoding.UTF8.GetBytes($"{username}:{password}")));
             api.DefaultRequestHeaders.Add("X-RPiT3K", "1");
 
+            Log("Audio service ready. WebView2 runtime: " + CoreWebView2Environment.GetAvailableBrowserVersionString());
             var options = new CoreWebView2EnvironmentOptions("--disable-gpu");
             var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(data, "webview2"), options);
             await view.EnsureCoreWebView2Async(environment);
             var core = view.CoreWebView2;
+            Log("WebView2 initialized.");
             core.Settings.AreDevToolsEnabled = false;
             core.BasicAuthenticationRequested += (_, e) =>
             {
@@ -141,6 +143,7 @@ internal sealed class Ton3kWindow : Form
             core.NavigationCompleted += async (_, e) =>
             {
                 if (initialized) return;
+                Log($"Navigation completed: {e.IsSuccess} ({e.WebErrorStatus}).");
                 if (!e.IsSuccess)
                 {
                     Fail($"The interface could not load ({e.WebErrorStatus}).");
@@ -156,7 +159,7 @@ internal sealed class Ton3kWindow : Form
         }
         catch (Exception error) when (!closing.IsCancellationRequested)
         {
-            Fail(error.Message);
+            Fail(error.ToString());
         }
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
     }
@@ -172,6 +175,7 @@ internal sealed class Ton3kWindow : Form
                 "document.querySelector('#scoreLibraryPicker') && document.querySelector('#practiceTrackPicker'))") == "true")
             {
                 initialized = true;
+                Log("Ton3K interface initialized.");
                 status.Visible = false;
                 menu.Enabled = true;
                 ExitCode = 0;
@@ -306,14 +310,19 @@ internal sealed class Ton3kWindow : Form
     private void Fail(string message)
     {
         ExitCode = 1;
-        try { File.AppendAllText(Path.Combine(data, "desktop.log"), $"{DateTimeOffset.Now:O} Windows host: {message}{Environment.NewLine}"); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        Log(message);
         if (smoke) { Close(); return; }
-        status.Text = $"{message}{Environment.NewLine}{Environment.NewLine}Log: {Path.Combine(data, "desktop.log")}";
+        status.Text = $"{message}{Environment.NewLine}{Environment.NewLine}Log: {Path.Combine(data, "windows-host.log")}";
         status.Visible = true;
         status.BringToFront();
         menu.BringToFront();
+    }
+
+    private void Log(string message)
+    {
+        try { File.AppendAllText(Path.Combine(data, "windows-host.log"), $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}"); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -328,7 +337,6 @@ internal sealed class Ton3kWindow : Form
             }
         }
         api.Dispose();
-        closing.Dispose();
         base.OnFormClosed(e);
     }
 }

@@ -33,9 +33,10 @@ def verify(installer, directory):
     library.mkdir()
     (library/"Demo.nam").write_text("{}", encoding="utf-8")
     (data/"library.json").write_text(json.dumps(str(library)), encoding="utf-8")
-    subprocess.run([str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                    f"/DIR={installed}", f"/LOG={directory/'setup.log'}"], check=True, timeout=240)
+    setup_log = directory/"setup.log"
     try:
+        subprocess.run([str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                        f"/DIR={installed}", f"/LOG={setup_log}"], check=True, timeout=360)
         with socket.socket() as occupied:
             occupied.bind(("127.0.0.1", 0))
             occupied.listen()
@@ -43,9 +44,10 @@ def verify(installer, directory):
             subprocess.run([str(installed/"Ton3K.exe"), "--smoke-test", str(data)],
                            cwd=directory, check=True, timeout=90)
     finally:
-        log = data/"desktop.log"
-        if log.is_file():
-            print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
+        for log in (data/"desktop.log", data/"windows-host.log", setup_log):
+            if log.is_file():
+                lines = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+                print(f"{log.name}:\n" + "\n".join(lines[-55:]), flush=True)
         uninstaller = installed/"unins000.exe"
         if uninstaller.is_file():
             subprocess.run([str(uninstaller), "/VERYSILENT", "/NORESTART"], timeout=90, check=True)
@@ -56,7 +58,7 @@ def main():
     output = ROOT/"packages"
     output.mkdir(exist_ok=True)
     iscc = Path(os.environ["ProgramFiles(x86)"])/"Inno Setup 6/ISCC.exe"
-    bootstrap = Path(os.environ["TON3K_WEBVIEW2_BOOTSTRAP"]).resolve(strict=True)
+    runtime = Path(os.environ["TON3K_WEBVIEW2_RUNTIME"]).resolve(strict=True)
     with TemporaryDirectory(prefix="Ton3K Windows ") as temporary:
         directory = Path(temporary)
         stage, payload = directory/"stage", directory/"payload"
@@ -64,7 +66,7 @@ def main():
         stage_application(stage, version="0.51~standalone3")
         build(stage, payload)
         subprocess.run([str(iscc), f"/O{output}", f"/DAppSource={payload}",
-                        f"/DWebViewBootstrap={bootstrap}", str(WINDOWS/"Ton3K.iss")], check=True)
+                        f"/DWebViewRuntime={runtime}", str(WINDOWS/"Ton3K.iss")], check=True)
         verify(output/"Ton3K-Standalone-Windows-x64-Setup.exe", directory)
 
 

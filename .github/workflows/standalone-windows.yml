@@ -28,13 +28,13 @@ jobs:
         run: |
           choco install ffmpeg innosetup -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $bootstrap = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
-          $signature = Get-AuthenticodeSignature $bootstrap
+          $runtime = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $runtime
+          $signature = Get-AuthenticodeSignature $runtime
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
-            throw 'WebView2 bootstrapper did not have a valid Microsoft signature.'
+            throw 'WebView2 installer did not have a valid Microsoft signature.'
           }
-          "TON3K_WEBVIEW2_BOOTSTRAP=$bootstrap" >> $env:GITHUB_ENV
+          "TON3K_WEBVIEW2_RUNTIME=$runtime" >> $env:GITHUB_ENV
       - name: Compile and test the shared audio engine
         shell: bash
         run: |
