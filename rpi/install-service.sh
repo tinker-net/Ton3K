@@ -38,7 +38,7 @@ if [[ ! -e "$home/.local/share/rpit3k/settings.json" ]]; then
  (umask 077; printf '{"buffer":%s,"periods":%s,"last":"1"}\n' "$buffer" "$periods" > "$home/.local/share/rpit3k/settings.json")
 fi
 if [[ "$bind" == 0.0.0.0 ]]; then
- echo "WARNING: unauthenticated HTTP on the local network. Use only on a trusted isolated LAN."
+ echo "LAN login: user rpit3k. Read the generated password in ~/.local/share/rpit3k-http-password after setup. HTTP is unencrypted."
 fi
 printf '[Unit]\nDescription=RPiT3K native pedal\nAfter=sound.target\n\n[Service]\nType=simple\nUser=%s\nSupplementaryGroups=audio\nWorkingDirectory=%s\nExecStart=/usr/bin/python3 %s/rpi/server.py --device hw:CARD=pisound,DEV=0 --bind %s --port 80 --no-auth %s --data %s/.local/share/rpit3k\nAmbientCapabilities=CAP_NET_BIND_SERVICE\n\nLimitRTPRIO=60\nRestart=on-failure\nRestartSec=3\nUMask=0077\n\n[Install]\nWantedBy=multi-user.target\n' "$user" "$root" "$root" "$bind" "$cloud" "$home" | sudo tee /etc/systemd/system/rpit3k.service >/dev/null
 sudo install -m 755 "$root/rpi/next-preset.sh" /usr/local/bin/rpit3k-next

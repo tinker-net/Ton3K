@@ -11,7 +11,9 @@ from calibration import calibration, valid_number
 from capture_info import capture_info
 from ir_info import ir_info
 import base64
+import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -20,6 +22,7 @@ import re
 import secrets
 import select
 import shutil
+import socket
 import signal
 import subprocess
 import threading
@@ -71,6 +74,7 @@ def normalize_fx(preset):
 class Controller:
     def __init__(self, args):
         self.args = args
+        self.instance = secrets.token_hex(8)
         self.data = Path(args.data).expanduser().resolve()
         self.library = self.data / "library"
         self.library.mkdir(parents=True, exist_ok=True)
@@ -376,15 +380,28 @@ class Controller:
                 if fd is not None:
                     try: os.close(fd)
                     except OSError: pass
+            if self.proc.stdin is not None:
+                try: self.proc.stdin.close()
+                except OSError: pass
             self.proc=None
         self.active=None
         self.meter=None
 
     def drain(self,proc):
+        try:
+            self.drain_output(proc)
+        finally:
+            proc.stdout.close()
+            proc.rpit3k_startup.set()
+
+    def drain_output(self,proc):
         # Engine reports a cumulative recovery count, including ALSA suspend
         # recovery. Count deltas, not log lines, to avoid double counting.
         for line in proc.stdout:
             line=line.rstrip()
+            if line.startswith("ALSA started: "):
+                proc.rpit3k_ready=True
+                proc.rpit3k_startup.set()
             if line=="PRACTICE STOPPED":
                 proc.practice_stopped.set()
                 continue
@@ -502,6 +519,8 @@ class Controller:
             raise
         finally:
             for fd in (wr,req_rd,ack_wr,practice_rd): os.close(fd)
+        self.proc.rpit3k_startup=threading.Event()
+        self.proc.rpit3k_ready=False
         self.proc.practice_stopped=threading.Event()
         self.proc.practice_write=practice_wr
         self.proc.rig_write=req_wr
@@ -510,11 +529,19 @@ class Controller:
         self.proc.rpit3k_pitch=None
         threading.Thread(target=self.drain_meter,args=(self.proc,rd),daemon=True).start()
         threading.Thread(target=self.drain,args=(self.proc,),daemon=True).start()
-        time.sleep(.35)
-        if self.proc.poll() is not None:
-            raise ValueError("Audio engine stopped: "+"; ".join(list(self.logs)[-5:]))
+        proc=self.proc
+        signalled=proc.rpit3k_startup.wait(15)
+        if not signalled or not proc.rpit3k_ready or proc.poll() is not None:
+            message="; ".join(list(self.logs)[-5:])
+            self.stop()
+            raise ValueError(("Audio engine did not confirm ALSA startup" if not signalled else
+                              "Audio engine stopped before it was ready")+(": "+message if message else ""))
         self.active=slot
-        self.send_metronome()
+        try:
+            self.send_metronome()
+        except OSError:
+            self.stop()
+            raise
 
     def send_metronome(self):
         if self.proc and self.proc.poll() is None:
@@ -664,11 +691,26 @@ class Controller:
         return dict(cpu=self.cpu_pct,temp=temp,buffer=b,periods=p,period_ms=b/48,buffer_ms=b*p/48,
                     capture_delay_ms=capture,playback_delay_ms=playback,**self.xrun_status())
 
+    def reap_engine(self):
+        if self.proc is not None and self.proc.poll() is not None:
+            self.stop()
+            self.tuner_return=None
+            self.metronome["enabled"]=False
+
+    def preset_revision(self,slot):
+        data=json.dumps(self.presets[slot],sort_keys=True,separators=(",",":")).encode()
+        return hashlib.sha256(data).hexdigest()
+
+    def preset_revisions(self):
+        return {slot:self.preset_revision(slot) for slot in self.presets}
+
     def button_status(self):
-        return dict(presets={k:dict(v) for k,v in self.presets.items()},active=self.active,settings=dict(self.settings),running=self.proc is not None and self.proc.poll() is None,button_revision=getattr(self,"button_revision",0))
+        self.reap_engine()
+        return dict(revisions=self.preset_revisions(),presets={k:dict(v) for k,v in self.presets.items()},active=self.active,settings=dict(self.settings),running=self.proc is not None and self.proc.poll() is None,button_revision=getattr(self,"button_revision",0))
 
     def status(self):
-        return dict(presets=self.presets,active=self.active,settings=self.settings,button_revision=getattr(self,"button_revision",0),telemetry=self.telemetry(),
+        self.reap_engine()
+        return dict(instance=self.instance,revisions=self.preset_revisions(),presets=self.presets,active=self.active,settings=self.settings,button_revision=getattr(self,"button_revision",0),telemetry=self.telemetry(),
                     cloud_enabled=not self.args.disable_cloud,
                     poweroff_enabled=os.environ.get("RPIT3K_ENABLE_POWEROFF")=="1",
                     running=self.proc is not None and self.proc.poll() is None,
@@ -689,14 +731,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def authorized(self):
-        if self.server.server_address[0] == '127.0.0.1':
-            host=self.headers.get('Host','').lower()
-            allowed={f'localhost:{self.server.server_port}',f'127.0.0.1:{self.server.server_port}'}
-            if self.server.server_port==80: allowed.update(('localhost','127.0.0.1'))
-            if host not in allowed:
-                self.send(403,dict(error='Invalid Host; use localhost or 127.0.0.1'))
-                return False
-        if self.server.password is None: return True
+        local=ipaddress.ip_address(self.client_address[0]).is_loopback
+        no_local_auth=getattr(self.server,"no_local_auth",False)
+        host=self.headers.get("Host","").lower()
+        port=self.server.server_port
+        address=ipaddress.ip_address(self.server.server_address[0])
+        names={"localhost","127.0.0.1"}
+        if address.is_loopback:
+            names.add(str(address))
+        local_hosts={f"{name}:{port}" for name in names}
+        if port==80:
+            local_hosts.update(names)
+        if address.is_loopback and host not in local_hosts:
+            self.send(403,dict(error="Invalid Host; use localhost or 127.0.0.1"))
+            return False
+        if self.server.password is None or (local and no_local_auth and host in local_hosts):
+            return True
         expected="Basic "+base64.b64encode((self.server.username+":"+self.server.password).encode()).decode()
         if hmac.compare_digest(self.headers.get("Authorization",""),expected):
             return True
@@ -792,6 +842,8 @@ class Handler(BaseHTTPRequestHandler):
                 if maintenance:server.maintenance=False
 
     def backup_request(self,c,path):
+        with c.lock:
+            c.reap_engine()
         if c.proc is not None or c.practice_analysis.locked():
             raise ValueError("Turn Audio OFF and finish waveform analysis first")
         with tempfile.TemporaryDirectory(dir=c.data.parent) as td:
@@ -1070,12 +1122,21 @@ class Handler(BaseHTTPRequestHandler):
                     if not name: raise ValueError("Choose a folder name")
                     p=c.folder(name)
                     p.mkdir(parents=True,exist_ok=True)
-                elif u.path=="/api/edit":
+                elif u.path in ("/api/edit","/api/save","/api/apply","/api/controls"):
                     v=json.loads(self.body(65536))
-                    c.edit_preset(v["slot"],v["preset"])
-                elif u.path=="/api/controls":
-                    v=json.loads(self.body(65536))
-                    c.live_controls(v["slot"],v["controls"])
+                    slot=v["slot"]
+                    if slot not in c.presets:
+                        raise ValueError("Invalid preset")
+                    if v.get("revision")!=c.preset_revision(slot):
+                        self.send(409,dict(error="Preset changed or is out of date. The latest preset has been loaded.",
+                                           state=c.status()))
+                        return
+                    if u.path=="/api/apply":
+                        c.apply(slot,v["preset"])
+                    elif u.path=="/api/controls":
+                        c.live_controls(slot,v["controls"])
+                    else:
+                        c.edit_preset(slot,v["preset"])
                 elif u.path=="/api/metronome":
                     c.set_metronome(json.loads(self.body(4096)))
                 elif u.path=="/api/settings":
@@ -1100,15 +1161,29 @@ class Handler(BaseHTTPRequestHandler):
                     c.metronome["enabled"]=False
                     c.stop()
                     c.tuner_return=None
-                elif u.path in ("/api/save","/api/apply"):
-                    v=json.loads(self.body(65536))
-                    if u.path=="/api/save": c.edit_preset(v["slot"],v["preset"])
-                    else: c.apply(v["slot"],v["preset"])
                 else:
                     self.send(404,dict(error="Not found"));return
                 self.send(200,c.status())
         except (ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError, data_backup.tarfile.TarError, EOFError) as e:
             self.send(400,dict(error=str(e)))
+
+def http_password(data):
+    configured=os.getenv("RPIT3K_PASSWORD")
+    if configured:
+        return configured
+    path=data.with_name(data.name+"-http-password")
+    try:
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    except FileExistsError:
+        password=path.read_text(encoding="utf-8").strip()
+        if not password:
+            raise ValueError("Empty HTTP password file: "+str(path))
+        return password
+    password=secrets.token_urlsafe(18)
+    with os.fdopen(fd,"w",encoding="utf-8") as out:
+        out.write(password+"\n")
+    return password
+
 
 def main():
     p=argparse.ArgumentParser()
@@ -1116,21 +1191,24 @@ def main():
     p.add_argument("--port",type=int,default=8080)
     p.add_argument("--device",default="hw:pisound,0")
     p.add_argument("--data",default="~/.local/share/rpit3k")
-    p.add_argument("--no-auth",action="store_true")
+    p.add_argument("--no-auth",action="store_true",help="Skip authentication for loopback access only")
     p.add_argument("--autostart",action="store_true",help="Deprecated; audio always starts stopped")
     p.add_argument("--disable-cloud",action="store_true")
     a=p.parse_args()
     c=Controller(a)
-    password=None if a.no_auth else (os.getenv("RPIT3K_PASSWORD") or secrets.token_urlsafe(12))
-    server=ThreadingHTTPServer((a.bind,a.port),Handler)
+    bind=socket.gethostbyname(a.bind)
+    password=None if a.no_auth and ipaddress.ip_address(bind).is_loopback else http_password(c.data)
+    server=ThreadingHTTPServer((bind,a.port),Handler)
     server.controller=c
     server.maintenance_condition=threading.Lock()
     server.maintenance=False
     server.requests_active=0
     server.password=password
+    server.no_local_auth=a.no_auth
     server.username=os.getenv("RPIT3K_USERNAME","rpit3k")
-    print(f"RPiT3K http://{a.bind}:{a.port}  "+("no authentication (trusted LAN only)" if password is None else f"user={server.username}"),flush=True)
-    if password and not os.getenv("RPIT3K_PASSWORD"): print("Temporary password: "+password,flush=True)
+    print(f"RPiT3K http://{a.bind}:{a.port}  "+("loopback only" if password is None else f"authenticated network access; user={server.username}"),flush=True)
+    if password and not os.getenv("RPIT3K_PASSWORD"):
+        print("HTTP password file: "+str(c.data.with_name(c.data.name+"-http-password")),flush=True)
     # Always boot silently, including existing service units with --autostart.
     if a.autostart: print("--autostart ignored: audio starts stopped",flush=True)
     def stop(*_): raise KeyboardInterrupt

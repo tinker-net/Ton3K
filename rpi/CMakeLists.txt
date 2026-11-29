@@ -80,6 +80,7 @@ endif()
 
 if(Python3_Interpreter_FOUND)
   add_test(NAME effect_preset_state COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/effect_preset_test.py")
+  add_test(NAME base_controller_acceptance COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/controller_start_test.py")
 endif()
 
 if(Python3_Interpreter_FOUND)

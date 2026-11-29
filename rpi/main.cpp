@@ -422,7 +422,7 @@ int main(int argc,char** argv) {
             check(snd_pcm_start(cap.get()),"start capture");
         };
         restart();
-        std::cerr<<"ALSA started: 48 kHz / "<<block<<" frames / "<<periods<<" periods; Ctrl+C to stop\n";
+        bool announced_start=false;
         while(running){
             unsigned got=0;
             bool failed=false;
@@ -479,6 +479,10 @@ int main(int argc,char** argv) {
                     if(w==0)continue;
                     done+=w;
                 }
+            }
+            if(!failed && running && !announced_start){
+                announced_start=true;
+                std::cerr<<"ALSA started: 48 kHz / "<<block<<" frames / "<<periods<<" periods; Ctrl+C to stop\n";
             }
             if(!failed && o.meter_fd>=0){meter_frames+=block;if(meter_frames>=2400){const auto n=write(o.meter_fd,meter,sizeof(meter));if(n<0&&errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR){close(o.meter_fd);o.meter_fd=-1;}meter[0]=meter[1]=0;meter_frames=0;}}
             auto now=std::chrono::steady_clock::now();

@@ -857,7 +857,7 @@ function smartName(path){const x=identifyCapture(path);return smartEnabled?x.lab
 let smartEnabled=true;try{smartEnabled=localStorage.getItem("ton3k.originalNames")!=="1";}catch(e){}
 let practiceVisible=false;
 let treeKey=null;const openFolders=new Set();let libraryTarget="";
-let state,slot="1",busy=false,settingsInitialized=false,lastActive=null,liveTimer=null,liveBusy=false,livePending=null;
+let state,slot="1",busy=false,settingsInitialized=false,lastActive=null,renderedRevision=null,liveTimer=null,liveBusy=false,livePending=null;
 let calibrationKey="",calibrationResult=null,calibrationError="";
 for(const [key,[min,max,step]] of Object.entries(ranges)){
  const label=document.createElement("div"),out=document.createElement("input"),input=document.createElement("input"),position=document.createElement("output"),readout=document.createElement("div");
@@ -890,10 +890,21 @@ for(const [key,[min,max,step]] of Object.entries(ranges)){
 }
 async function request(path,body){
  const opts=body===undefined?{}:{method:"POST",headers:{"X-RPiT3K":"1"},body};
- const res=await fetch(path,opts);const data=await res.json();if(!res.ok)throw Error(data.error||res.status);return data;
+ const res=await fetch(path,opts);const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error||res.status),{snapshot:data.state});return data;
+}
+async function writePreset(path,target,preset,revision=renderedRevision){
+ try{return await request(path,JSON.stringify({slot:target,preset,revision}));}
+ catch(e){
+  if(e.snapshot){
+   state=e.snapshot;livePending=null;
+   slot=state.active||state.settings.last;lastActive=slot;render(state.presets[slot]);
+  }
+  throw e;
+ }
 }
 function options(id,files,value){const s=el(id),key=JSON.stringify(files);if(s.dataset.filesKey!==key){s.replaceChildren(new Option("None",""));for(const f of files)s.add(new Option(f,f));s.dataset.filesKey=key;}s.value=value||"";}
 function render(preset){
+ renderedRevision=state.revisions[slot];
  options("model",state.files.filter(f=>f.toLowerCase().endsWith(".nam")),preset.model);
  options("second",state.files.filter(f=>f.toLowerCase().endsWith(".nam")||f===preset.second),preset.second);
  options("ir",state.files.filter(f=>f.toLowerCase().endsWith(".wav")),preset.ir);
@@ -908,13 +919,18 @@ function queueLive(){
  updateEffectIndicators();
  if(!state||busy)return;
  refreshCalibration();
- livePending={slot,preset:read()};
+ livePending={slot,preset:read(),revision:renderedRevision};
  clearTimeout(liveTimer);liveTimer=setTimeout(()=>sendLive(),80);
 }
 async function sendLive(force=false){
  if(liveBusy||(!force&&busy)||!livePending)return;
  const p=livePending;livePending=null;liveBusy=true;
- try{state=await request("/api/edit",JSON.stringify(p));if(!busy)status();}
+ try{
+  state=await writePreset("/api/edit",p.slot,p.preset,p.revision);
+  if(slot===p.slot)renderedRevision=state.revisions[p.slot];
+  if(livePending?.slot===p.slot&&livePending.revision===p.revision)livePending.revision=state.revisions[p.slot];
+  if(!busy)status();
+ }
  catch(e){notify(e.message,"error");if(!livePending&&slot===p.slot&&state?.presets[slot])render(state.presets[slot]);}
  finally{liveBusy=false;if(livePending&&!busy)sendLive();else if(!busy){status();refreshCalibration();}}
 }
@@ -960,13 +976,13 @@ function status(){
  el("poweroff").disabled=busy||!state.poweroff_enabled;el("poweroff").title=state.poweroff_enabled?"Power options":"Power controls not enabled; see installation guide";el("calibrate").disabled=busy;
  el("cloudOpen").hidden=state.cloud_enabled===false;
  const t=state.telemetry;if(t){const count=t.xruns_total;el("xruns").textContent=Number.isInteger(count)?count:"—";el("xrunMetric").classList.toggle("xrun-ok",state.running&&count===0);el("xrunMetric").classList.toggle("xrun-warn",count>0);el("xrunDetail").textContent="Current engine: "+(t.xruns??"—")+" · Since service start: "+(count??"—")+" · ALSA xrun/suspend recoveries";el("cpu").textContent=t.cpu===null?"—":t.cpu+"%";el("cpuMeter").value=t.cpu||0;el("temp").textContent=t.temp===null?"—":t.temp+" °C";const delays=[t.capture_delay_ms,t.playback_delay_ms];el("latency").textContent=delays.map(ms=>state.running&&Number.isFinite(ms)?ms.toFixed(2):"—").join(" / ")+" ms";colorTelemetry(t,state.running);el("latencyDetail").textContent="Configured buffer: "+t.buffer+" × "+t.periods+" = "+t.buffer_ms.toFixed(2)+" ms per direction · live ALSA delay excludes full round-trip latency";if(!settingsInitialized){el("buffer").value=t.buffer;el("periods").value=t.periods;el("reference_dbu").value=state.settings.reference_dbu??"";settingsInitialized=true;}}
- const selected=state.active||state.settings.last;if(selected&&selected!==lastActive&&!liveBusy&&!livePending){lastActive=selected;slot=selected;render(state.presets[slot]);}
+ const selected=state.active||state.settings.last;if(selected&&(selected!==lastActive||state.revisions[selected]!==renderedRevision)&&!liveBusy&&!livePending){lastActive=selected;slot=selected;render(state.presets[slot]);}
  const audioOn=state.running&&state.active!==null;el("status").setAttribute("aria-label",audioOn?"Audio on — stop":"Audio off — start");el("status").classList.toggle("audio-active",!!audioOn);el("status").setAttribute("aria-pressed",String(!!audioOn));el("status").title=audioOn?"Stop audio":"Start audio with current preset";el("status").disabled=busy;
  el("logs").textContent=state.logs.join("\n");
  const tuning=state.running&&state.active===null;el("ampView").hidden=tuning||practiceVisible;el("practiceView").hidden=tuning||!practiceVisible;el("tunerView").hidden=!tuning;if(tuning&&practiceVisible)practiceStop();el("tuner").classList.toggle("selected",tuning);el("tuner").setAttribute("aria-pressed",String(tuning));
  el("tuner").disabled=busy; if(!tuning)drawPitch(null);
  el("slots").replaceChildren();renderTree();
- for(const k of Object.keys(state.presets)){const b=document.createElement("button");b.textContent=k;b.setAttribute("aria-pressed",String(k===slot));b.className=k===slot?"selected":"";b.disabled=busy;b.onclick=()=>{if(k===slot)return;action(async()=>{const previous=slot;slot=k;render(state.presets[k]);try{state=await request("/api/edit",JSON.stringify({slot,preset:read()}));lastActive=k;}catch(e){slot=previous;render(state.presets[slot]);throw e;}},"Preset "+k+" selected");};el("slots").append(b);}updateAmp();refreshCalibration();
+ for(const k of Object.keys(state.presets)){const b=document.createElement("button");b.textContent=k;b.setAttribute("aria-pressed",String(k===slot));b.className=k===slot?"selected":"";b.disabled=busy;b.onclick=()=>{if(k===slot)return;action(async()=>{const previous=slot;slot=k;render(state.presets[k]);try{state=await writePreset("/api/edit",slot,read());lastActive=k;}catch(e){if(!e.snapshot){slot=previous;render(state.presets[slot]);}throw e;}},"Preset "+k+" selected");};el("slots").append(b);}updateAmp();refreshCalibration();
 }
 async function action(fn,success="Changes saved"){if(busy)return;busy=true;await flushLive();for(const id of ["save","status","uploadBtn","tuner","calibrate","audioSettings"])el(id).disabled=true;
  notify("Working…","progress","action");try{await fn();dismissToast("action");if(success)notify(typeof success==="function"?success():success);}catch(e){dismissToast("action");notify(e.message,"error");}
@@ -991,7 +1007,7 @@ el("calibrationApply").onclick=async()=>{
  p.input=calibrationResult.gain;
  busy=true;drawCalibration();
  try{
-  state=await request("/api/edit",JSON.stringify({slot:selectedSlot,preset:p}));
+  state=await writePreset("/api/edit",selectedSlot,p);
   if(slot===selectedSlot){el("input").value=state.presets[selectedSlot].input;el("input").refreshDial();}
   notify("Input calibration saved");
  }catch(e){calibrationError=e.message;}
@@ -1050,8 +1066,8 @@ el("metroTap").onclick=()=>{
 };
 el("audioSettings").onclick=()=>action(async()=>{state=await request("/api/settings",JSON.stringify({buffer:Number(el("buffer").value),periods:Number(el("periods").value),reference_dbu:el("reference_dbu").value===""?null:Number(el("reference_dbu").value)}));settingsInitialized=false;},"Audio settings saved");
 for(const id of ["buffer","periods","reference_dbu"])el(id).addEventListener("change",()=>el("audioSettings").onclick());
-el("save").onclick=()=>action(async()=>{state=await request("/api/save",JSON.stringify({slot,preset:read()}));},()=> "Preset "+slot+" saved");
-el("status").onclick=()=>{if(!state||busy)return;return action(async()=>{state=state.running&&state.active!==null?await request("/api/stop",""):await request("/api/apply",JSON.stringify({slot,preset:read()}));},()=>state.running&&state.active!==null?"Audio on":"Audio off");};
+el("save").onclick=()=>action(async()=>{state=await writePreset("/api/save",slot,read());},()=> "Preset "+slot+" saved");
+el("status").onclick=()=>{if(!state||busy)return;return action(async()=>{state=state.running&&state.active!==null?await request("/api/stop",""):await writePreset("/api/apply",slot,read());},()=>state.running&&state.active!==null?"Audio on":"Audio off");};
 el("tuner").onclick=()=>action(async()=>{state=await request("/api/tuner","");},null);
 
 el("poweroff").onclick=async()=>{
@@ -1073,7 +1089,7 @@ el("poweroff").onclick=async()=>{
 el("uploadBtn").onclick=()=>{if(!busy)el("upload").click();};
 el("folderBrowse").onclick=()=>{if(!busy)el("uploadFolder").click();};
 el("upload").onchange=()=>{const entries=Array.from(el("upload").files,f=>({file:f,path:f.name}));el("upload").value="";importEntries(entries);};
-(async()=>{try{state=await request("/api/status");try{const old=JSON.parse(localStorage.getItem("rpit3k.ampArtwork.v1")||"{}")||{};const values=Object.fromEntries(Object.entries(old).filter(([name,key])=>state.files.includes(name)&&Object.hasOwn(ampSkins,key)&&!Object.hasOwn(state.appearance||{},name)));if(Object.keys(values).length){const result=await request("/api/appearance",JSON.stringify({values,merge:true}));state.appearance=result.appearance;}}catch(e){console.warn("Artwork migration",e);}slot=state.active||state.settings.last||slot;render(state.presets[slot]);status();setInterval(async()=>{if(!busy&&!liveBusy&&!livePending){try{const s=await request("/api/status");if(!busy&&!liveBusy&&!livePending){if((s.button_revision||0)>=(state.button_revision||0)){state=s;if(s.presets[slot])setStompUI(s.presets[slot].nam1_enabled!==false);status();}}}catch(e){el("status").setAttribute("aria-label","Disconnected");el("status").title="Disconnected";el("status").disabled=true;el("calibrate").disabled=true;el("poweroff").disabled=true;el("tuner").disabled=true;el("tuner").classList.remove("selected");el("tuner").setAttribute("aria-pressed","false");drawPitch(null);el("status").classList.remove("audio-active");el("status").setAttribute("aria-pressed","false");el("latency").textContent="— / — ms";el("xruns").textContent="—";el("xrunMetric").classList.remove("xrun-ok","xrun-warn");clearTelemetryColors();}}},2000);}catch(e){notify(e.message,"error");}})();
+(async()=>{try{state=await request("/api/status");try{const old=JSON.parse(localStorage.getItem("rpit3k.ampArtwork.v1")||"{}")||{};const values=Object.fromEntries(Object.entries(old).filter(([name,key])=>state.files.includes(name)&&Object.hasOwn(ampSkins,key)&&!Object.hasOwn(state.appearance||{},name)));if(Object.keys(values).length){const result=await request("/api/appearance",JSON.stringify({values,merge:true}));state.appearance=result.appearance;}}catch(e){console.warn("Artwork migration",e);}slot=state.active||state.settings.last||slot;render(state.presets[slot]);status();setInterval(async()=>{if(!busy&&!liveBusy&&!livePending){try{const s=await request("/api/status");if(!busy&&!liveBusy&&!livePending){if(s.instance!==state.instance||(s.button_revision||0)>=(state.button_revision||0)){state=s;status();}}}catch(e){el("status").setAttribute("aria-label","Disconnected");el("status").title="Disconnected";el("status").disabled=true;el("calibrate").disabled=true;el("poweroff").disabled=true;el("tuner").disabled=true;el("tuner").classList.remove("selected");el("tuner").setAttribute("aria-pressed","false");drawPitch(null);el("status").classList.remove("audio-active");el("status").setAttribute("aria-pressed","false");el("latency").textContent="— / — ms";el("xruns").textContent="—";el("xrunMetric").classList.remove("xrun-ok","xrun-warn");clearTelemetryColors();}}},2000);}catch(e){notify(e.message,"error");}})();
 
 function ampStyle(name){const n=name.toLowerCase();if(/orange|or120|rv100|rocker/.test(n))return ["orange","ORANGE"];if(/vox|\bvx\b|ac30|tb30|matchless|chieftain/.test(n))return ["diamond","BRITISH CLASS A"];if(/fender|super reverb|panoverb|bfsr|deluxe|bassman|tone king/.test(n))return ["silver","AMERICAN"];if(/marshall|jtm|jt50|mrsh|plexi/.test(n))return ["gold","BRITISH"];return ["black","NAM"];}
 function updateAmp(){refreshCaptureFields();el("irBlendRow").hidden=!(el("ir2").value&&(el("ir").value||/\.wav$/i.test(el("second").value)));const name=firstNAM();updateAmpArtwork(name);el("ampName").textContent=name?smartName(name):"No capture selected";el("ampCaption").textContent="";el("currentTitle").textContent="Preset "+slot+" · "+(name?smartName(name):"Empty");}
