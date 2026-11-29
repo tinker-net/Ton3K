@@ -8,7 +8,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
-from threading import Lock, Thread
+from threading import Condition, Thread
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -101,7 +101,7 @@ def desktop_session(data, app_dir, device=None):
         server.controller = DesktopController(args)
         if not port:
             server.controller.write_json(port_file, server.server_port)
-        server.maintenance_condition = Lock()
+        server.maintenance_condition = Condition()
         server.maintenance = False
         server.requests_active = 0
         server.username = "ton3k"

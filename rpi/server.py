@@ -788,10 +788,18 @@ class Handler(BaseHTTPRequestHandler):
         maintenance=post and urlsplit(self.path).path in ("/api/backup/export","/api/backup/restore","/api/update/install")
         server=self.server
         with server.maintenance_condition:
-            if server.maintenance or (maintenance and server.requests_active):
-                self.send(409,dict(error="Maintenance or another request is active; retry shortly"));return
-            if maintenance:server.maintenance=True
-            server.requests_active+=1
+            if maintenance:
+                ready=server.maintenance_condition.wait_for(
+                    lambda: not server.maintenance and not server.requests_active, timeout=1
+                )
+            else:
+                ready=not server.maintenance
+            if ready:
+                if maintenance:server.maintenance=True
+                server.requests_active+=1
+        if not ready:
+            self.send(409,dict(error="Maintenance or another request is active; retry shortly"))
+            return
         try:
             if post:self.handle_post()
             else:self.handle_get()
@@ -799,6 +807,7 @@ class Handler(BaseHTTPRequestHandler):
             with server.maintenance_condition:
                 server.requests_active-=1
                 if maintenance:server.maintenance=False
+                server.maintenance_condition.notify_all()
 
     def backup_request(self,c,path):
         if c.proc is not None or c.practice_analysis.locked():
@@ -963,17 +972,17 @@ class Handler(BaseHTTPRequestHandler):
                 p=(self.score_path if is_score else self.practice_path)(parse_qs(u.query).get("name",[""])[0])
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=(64 if is_score else 256)*1024*1024 or p.exists():raise ValueError("Invalid size or track already exists")
-                with tempfile.NamedTemporaryFile(dir=p.parent,prefix=".import-",delete=False) as f:
-                    tmp=Path(f.name)
-                    try:
+                fd,temporary=tempfile.mkstemp(dir=p.parent,prefix=".import-")
+                tmp=Path(temporary)
+                try:
+                    with os.fdopen(fd,"wb") as f:
                         remaining=n
                         while remaining:
                             chunk=self.rfile.read(min(65536,remaining))
                             if not chunk:raise ValueError("Incomplete upload")
                             f.write(chunk);remaining-=len(chunk)
-                        f.flush()
-                        os.link(tmp,p)
-                    finally:tmp.unlink(missing_ok=True)
+                    os.link(tmp,p)
+                finally:tmp.unlink(missing_ok=True)
                 self.send(200,dict(imported=p.name));return
             if u.path in ("/api/poweroff","/api/reboot"):
                 if os.environ.get("RPIT3K_ENABLE_POWEROFF")!="1":
@@ -1133,7 +1142,7 @@ def main():
     password=None if a.no_auth else (os.getenv("RPIT3K_PASSWORD") or secrets.token_urlsafe(12))
     server=ThreadingHTTPServer((a.bind,a.port),Handler)
     server.controller=c
-    server.maintenance_condition=threading.Lock()
+    server.maintenance_condition=threading.Condition()
     server.maintenance=False
     server.requests_active=0
     server.password=password

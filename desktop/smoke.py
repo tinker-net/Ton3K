@@ -17,9 +17,13 @@ def request(session, route, data=None, authenticated=True, **headers):
         headers.update(Authorization="Basic "+base64.b64encode(password).decode())
     if data is not None:
         headers["X-RPiT3K"] = "1"
-    with urlopen(Request(f"http://127.0.0.1:{session.server_port}"+route,
-                         data=data, headers=headers), timeout=15) as response:
-        return response.read()
+    try:
+        with urlopen(Request(f"http://127.0.0.1:{session.server_port}"+route,
+                             data=data, headers=headers), timeout=15) as response:
+            return response.read()
+    except HTTPError as error:
+        error.add_note(error.read().decode(errors="replace"))
+        raise
 
 
 def run(parent):
