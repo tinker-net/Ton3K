@@ -2,6 +2,7 @@ name: Unified experimental DEBs
 on:
   push:
     branches: [base]
+    tags: ["base-v*-beta.*"]
     paths: ['rpi/**','packaging/**','.github/workflows/pisound-experimental.yml']
   workflow_dispatch:
 permissions:
@@ -24,7 +25,14 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - env:
           TON3K_UPDATE_PUBLIC_KEY: ${{ vars.TON3K_UPDATE_PUBLIC_KEY }}
-        run: bash packaging/build-deb.sh "0.2.1~preview${GITHUB_RUN_NUMBER}" "${{ matrix.cpu }}" "${{ matrix.edition }}"
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^base-v([0-9]+[.][0-9]+)-beta[.]([1-9][0-9]*)$ ]] || exit 1
+            version="${BASH_REMATCH[1]}~beta${BASH_REMATCH[2]}"
+          else
+            version="0.2.1~preview${GITHUB_RUN_NUMBER}"
+          fi
+          bash packaging/build-deb.sh "$version" "${{ matrix.cpu }}" "${{ matrix.edition }}"
       - run: |
           dpkg-deb --info dist/*.deb
           test "$(dpkg-deb -f dist/*.deb X-TON3K-CPU)" = "${{ matrix.cpu || 'portable' }}"
@@ -75,4 +83,14 @@ jobs:
           fi
           sha256sum *.deb > SHA256SUMS
           tag="ton3k-experimental-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ton3K Base 0.2.1 · Preview ${GITHUB_RUN_NUMBER}" --notes "Four Debian 13 packages: PiSound Pi 5, General Pi 5 (ALSA without PiSound), General portable ARM64 and General x86-64. Both Pi 5 packages use Cortex-A76 and automatic Embedded/Core selection. The portable builds use NAM Core. Physical validation pending. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')
+          title="Ton3K Base 0.2.1 · Preview ${GITHUB_RUN_NUMBER}"
+          release_args=(--target "$GITHUB_SHA")
+          notes=""
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^base-v([0-9]+[.][0-9]+)-beta[.]([1-9][0-9]*)$ ]] || exit 1
+            tag="$GITHUB_REF_NAME"
+            title="Ton3K Base ${BASH_REMATCH[1]} Beta ${BASH_REMATCH[2]}"
+            release_args=(--verify-tag)
+            notes="Score opens by default in Practice, and the last system fills the score width. "
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${release_args[@]}" --prerelease --title "$title" --notes "${notes}Four Debian 13 packages: PiSound Pi 5, General Pi 5 (ALSA without PiSound), General portable ARM64 and General x86-64. Both Pi 5 packages use Cortex-A76 and automatic Embedded/Core selection. The portable builds use NAM Core. Physical validation pending. Signed assets enable in-app updates only on installations with the trusted public key." ./*.deb SHA256SUMS $(find . -name '*.sig')

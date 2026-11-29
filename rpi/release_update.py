@@ -21,13 +21,13 @@ def candidate(info):
     best=None
     for rel in releases:
         tag=rel.get("tag_name","")
-        if rel.get("draft") or not re.fullmatch(r"ton3k-experimental-[0-9]+",tag):continue
+        if rel.get("draft") or not re.fullmatch(r"(?:ton3k-experimental-[0-9]+|base-v[0-9]+[.][0-9]+-beta[.][1-9][0-9]*)",tag):continue
         assets={a["name"]:a for a in rel.get("assets",[])}
         for name,a in assets.items():
             m=pattern.fullmatch(name)
             if not m or name+".sig" not in assets:continue
             # GitHub asset filenames use a dot where the Debian version uses a tilde.
-            version=re.sub(r"\.(preview|practice)([0-9]+)$",r"~\1\2",m[1])
+            version=re.sub(r"\.(preview|practice|beta)([0-9]+)$",r"~\1\2",m[1])
             if not newer(version,info["version"]):continue
             if best and not newer(version,best["version"]):continue
             base="https://github.com/"+REPO+"/releases/download/"+tag+"/"
