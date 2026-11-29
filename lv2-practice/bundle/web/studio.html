@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ton3K Practice</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:12px;background:#191a22;color:#eee;font:14px system-ui}
+section+section{border-top:1px solid #464854;margin-top:16px;padding-top:12px}h2{font-size:1.15rem;margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0}label{display:inline-flex;align-items:center;gap:5px}
+input,button,select{font:inherit;color:inherit}button,select{background:#2c2e3a;border:1px solid #555867;border-radius:4px;padding:4px 9px}
+button[aria-pressed=true]{border-color:#edcf66;color:#edcf66}button:disabled{opacity:.5}
+input[type=file]{max-width:100%}canvas{display:block;width:100%;height:90px;background:#111219;cursor:crosshair}
+audio{width:100%;margin-top:6px}.score{background:#faf9f5;color:#1d1d1d;overflow:auto;min-height:55px}.at-cursor-bar{background:#f8da3142}.at-cursor-beat{background:#b7a100;width:2px}
+#message,#trackMessage{color:#edcf66}#tracks label{margin:4px}
+</style>
+<section aria-labelledby="trackTitle">
+ <h2 id="trackTitle">Browser track</h2>
+ <input id="trackFile" type="file" aria-label="Choose a local backing track" accept="audio/*,.flac">
+ <canvas id="waveform" width="720" height="90" aria-label="Waveform. Click to seek."></canvas>
+ <audio id="audio" controls preload="metadata"></audio>
+ <div class="row"><label>Speed <select id="trackSpeed"></select></label><button id="pointA">Set A</button><button id="pointB">Set B</button><button id="trackLoop" aria-pressed="false">Loop A/B</button><output id="range">—</output></div>
+ <div id="trackMessage" role="status"></div>
+</section>
+<section aria-labelledby="scoreTitle">
+ <h2 id="scoreTitle">Guitar Pro</h2>
+ <input id="scoreFile" type="file" aria-label="Choose a Guitar Pro score" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp8">
+ <div id="message" role="status"></div>
+ <div class="row"><select id="instrument" aria-label="Instrument"></select><button id="play" disabled>Play / pause</button><button id="stop" disabled>Stop</button><button id="loop" aria-pressed="false" disabled>Loop selection</button><label>Speed <select id="scoreSpeed"></select></label></div>
+ <div id="tracks"></div><div id="score" class="score"></div>
+</section>
+<script>
+const $=id=>document.getElementById(id), asset=name=>new URL(name+location.search,location.href).href;
+for(const id of ['scoreSpeed','trackSpeed']){
+ for(const rate of [.5,.6,.75,.85,1,1.15,1.25,1.5]) $(id).add(new Option(Math.round(rate*100)+'%',rate,rate===1,rate===1));
+}
+const audio=$('audio'),wave=$('waveform'),pen=wave.getContext('2d');
+let a=null,b=null,trackUrl='',trackEpoch=0,peaks=[];
+function renderWave(){
+ const w=wave.width,h=wave.height,duration=audio.duration;
+ pen.clearRect(0,0,w,h);
+ if(duration>0&&a!==null&&b>a){pen.fillStyle='#eace5635';pen.fillRect(w*a/duration,0,w*(b-a)/duration,h);}
+ pen.strokeStyle='#bfbfca';pen.beginPath();
+ for(let i=0;i<peaks.length;i++){
+  const x=w*i/peaks.length,y=peaks[i]*h*.48;pen.moveTo(x,h/2-y);pen.lineTo(x,h/2+y);
+ }
+ pen.stroke();
+ if(duration>0){pen.fillStyle='#f4ce51';pen.fillRect(w*audio.currentTime/duration,0,2,h);}
+ $('range').value=a===null?'—':'A '+a.toFixed(2)+' s'+(b===null?'':' · B '+b.toFixed(2)+' s');
+}
+function active(id){return $(id).getAttribute('aria-pressed')==='true';}
+function toggle(id,on){$(id).setAttribute('aria-pressed',String(on));}
+$('trackFile').onchange=async()=>{
+ const file=$('trackFile').files[0];if(!file)return;
+ const epoch=++trackEpoch;
+ audio.pause();if(trackUrl)URL.revokeObjectURL(trackUrl);
+ audio.src=trackUrl=URL.createObjectURL(file);
+ a=b=null;peaks=[];toggle('trackLoop',false);renderWave();$('trackMessage').textContent='';
+ if(file.size>32*1024*1024){$('trackMessage').textContent='Track is playable; waveform preview is limited to files of 32 MiB.';return;}
+ const C=window.AudioContext||window.webkitAudioContext;
+ if(!C)return;
+ const context=new C();
+ try{
+  const decoded=await context.decodeAudioData(await file.arrayBuffer());
+  if(epoch!==trackEpoch)return;
+  const data=decoded.getChannelData(0),width=wave.width;
+  peaks=Array.from({length:width},(_,i)=>{
+   let peak=0,start=Math.floor(i*data.length/width),end=Math.floor((i+1)*data.length/width);
+   for(let j=start;j<end;j++)peak=Math.max(peak,Math.abs(data[j]));
+   return peak;
+  });
+  renderWave();
+ }catch(error){if(epoch===trackEpoch)$('trackMessage').textContent='Waveform unavailable for this file.';}
+ finally{await context.close();}
+};
+wave.onclick=e=>{if(audio.duration>0){const box=wave.getBoundingClientRect();audio.currentTime=(e.clientX-box.left)/box.width*audio.duration;renderWave();}};
+$('pointA').onclick=()=>{if(audio.duration>0){a=audio.currentTime;if(b!==null&&b<=a)b=null;renderWave();}};
+$('pointB').onclick=()=>{if(a!==null&&audio.currentTime>a)b=audio.currentTime;renderWave();};
+$('trackLoop').onclick=()=>{if(a!==null&&b>a){toggle('trackLoop',!active('trackLoop'));if(active('trackLoop'))audio.currentTime=a;}};
+$('trackSpeed').onchange=()=>{audio.preservesPitch=true;audio.playbackRate=Number($('trackSpeed').value);};
+audio.ontimeupdate=()=>{if(active('trackLoop')&&a!==null&&b>a&&audio.currentTime>=b)audio.currentTime=a;renderWave();};
+
+let scoreApi=null,scoreEpoch=0,scoreReady=false,currentScore=null;
+const scoreScript=asset('alphaTab.min.js');
+const alphaTabReady=new Promise((resolve,reject)=>{
+ const script=document.createElement('script');script.src=scoreScript;
+ script.onload=()=>resolve(window.alphaTab);script.onerror=()=>reject(Error('Could not load the score reader'));
+ document.head.append(script);
+});
+alphaTabReady.catch(error=>$('message').textContent=error.message);
+$('scoreFile').onchange=async()=>{
+ const file=$('scoreFile').files[0];if(!file)return;
+ if(file.size>64*1024*1024){$('message').textContent='Score exceeds 64 MiB.';return;}
+ const epoch=++scoreEpoch;
+ scoreReady=false;currentScore=null;
+ for(const id of ['play','stop','loop']) $(id).disabled=true;
+ scoreApi?.destroy();scoreApi=null;$('score').replaceChildren();$('tracks').replaceChildren();$('instrument').replaceChildren();
+ toggle('loop',false);$('message').textContent='Loading score…';
+ try{
+  const [at,bytes]=await Promise.all([alphaTabReady,file.arrayBuffer()]);if(epoch!==scoreEpoch)return;
+  const settings=new at.Settings();
+  settings.core.scriptFile=scoreScript;settings.core.useWorkers=false;
+  settings.core.smuflFontSources=new Map([[2,asset('Bravura.woff2')]]);
+  settings.player.playerMode=at.PlayerMode.EnabledSynthesizer;
+  settings.player.outputMode=at.PlayerOutputMode.WebAudioScriptProcessor;
+  settings.player.soundFont=asset('sonivox.sf2.txt');
+  settings.player.enableCursor=true;settings.player.enableUserInteraction=true;
+  const api=scoreApi=new at.AlphaTabApi($('score'),settings);
+  api.scoreLoaded.on(score=>{
+   if(epoch!==scoreEpoch)return;
+   currentScore=score;$('message').textContent=score.title||file.name;
+   score.tracks.forEach((track,index)=>{
+    $('instrument').add(new Option(track.name||'Track '+(index+1),index));
+    const label=document.createElement('label'),mute=document.createElement('input');
+    mute.type='checkbox';mute.onchange=()=>{if(scoreReady)api.changeTrackMute([track],mute.checked);};
+    label.append(mute,document.createTextNode('Mute '+(track.name||'track '+(index+1))));$('tracks').append(label);
+   });
+  });
+  api.playerReady.on(()=>{
+   if(epoch!==scoreEpoch)return;
+   scoreReady=true;api.playbackSpeed=Number($('scoreSpeed').value);
+   for(const id of ['play','stop','loop']) $(id).disabled=false;
+  });
+  api.error.on(error=>{if(epoch===scoreEpoch)$('message').textContent=error.message||String(error);});
+  if(!api.load(bytes,[0]))throw Error('Unsupported or unreadable Guitar Pro file');
+ }catch(error){if(epoch===scoreEpoch)$('message').textContent=error.message;}
+};
+$('instrument').onchange=()=>{if(currentScore)scoreApi.renderTracks([currentScore.tracks[Number($('instrument').value)]]);};
+$('play').onclick=()=>scoreApi?.playPause();
+$('stop').onclick=()=>scoreApi?.stop();
+$('loop').onclick=()=>{if(scoreReady){scoreApi.isLooping=!active('loop');toggle('loop',scoreApi.isLooping);}};
+$('scoreSpeed').onchange=()=>{if(scoreReady)scoreApi.playbackSpeed=Number($('scoreSpeed').value);};
+window.addEventListener('pagehide',()=>{scoreApi?.destroy();audio.pause();if(trackUrl)URL.revokeObjectURL(trackUrl);});
+</script>
+</html>

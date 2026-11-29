@@ -1,0 +1,80 @@
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix patch: <http://lv2plug.in/ns/ext/patch#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+@prefix work: <http://lv2plug.in/ns/ext/worker#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix pp: <http://github.com/rerdavies/pipedal/ui#> .
+@prefix mod: <http://moddevices.com/ns/mod#> .
+@prefix modgui: <http://moddevices.com/ns/modgui#> .
+@prefix p: <https://github.com/tinker-net/Ton3K/lv2/> .
+@prefix track: <https://github.com/tinker-net/Ton3K/lv2/practice#> .
+
+track:track a lv2:Parameter ;
+    rdfs:label "Backing track" ; rdfs:range atom:Path ;
+    mod:fileTypes "audiotrack,wav,flac,mp3,ogg,m4a" .
+
+track:ui a pp:ui ;
+    pp:fileProperties [
+        a pp:fileProperty ; rdfs:label "Backing track" ; lv2:index 6 ;
+        pp:directory "Ton3K Practice" ; pp:patchProperty track:track ;
+        pp:fileTypes
+        [ a pp:fileType ; rdfs:label "WAV" ; pp:fileExtension ".wav" ],
+        [ a pp:fileType ; rdfs:label "FLAC" ; pp:fileExtension ".flac" ],
+        [ a pp:fileType ; rdfs:label "MP3" ; pp:fileExtension ".mp3" ],
+        [ a pp:fileType ; rdfs:label "Ogg" ; pp:fileExtension ".ogg" ],
+        [ a pp:fileType ; rdfs:label "AAC / M4A" ; pp:fileExtension ".m4a" ]
+    ] .
+
+p:metronome a lv2:Plugin, lv2:UtilityPlugin ;
+    doap:name "Ton3K Metronome" ; lv2:minorVersion 0 ; lv2:microVersion 1 ;
+    lv2:optionalFeature lv2:hardRTCapable ;
+    lv2:port
+    [ a lv2:AudioPort, lv2:InputPort ; lv2:index 0 ; lv2:symbol "in_l" ; lv2:name "Input L" ],
+    [ a lv2:AudioPort, lv2:InputPort ; lv2:index 1 ; lv2:symbol "in_r" ; lv2:name "Input R" ],
+    [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 2 ; lv2:symbol "out_l" ; lv2:name "Output L" ],
+    [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 3 ; lv2:symbol "out_r" ; lv2:name "Output R" ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 4 ; lv2:symbol "enabled" ; lv2:name "Start" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 5 ; lv2:symbol "bpm" ; lv2:name "Tempo (BPM)" ; units:unit units:bpm ; lv2:default 120 ; lv2:minimum 30 ; lv2:maximum 300 ; lv2:portProperty lv2:integer ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 6 ; lv2:symbol "beats" ; lv2:name "Beats per bar" ; lv2:default 4 ; lv2:minimum 1 ; lv2:maximum 12 ; lv2:portProperty lv2:integer ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 7 ; lv2:symbol "volume" ; lv2:name "Click volume" ; lv2:default 0.15 ; lv2:minimum 0 ; lv2:maximum 0.5 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 8 ; lv2:symbol "accent" ; lv2:name "First beat accent" ; lv2:default 1 ; lv2:minimum 0 ; lv2:maximum 1 ],
+    [ a lv2:ControlPort, lv2:OutputPort ; lv2:index 9 ; lv2:symbol "pulse" ; lv2:name "Pulse" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ],
+    [ a lv2:ControlPort, lv2:OutputPort ; lv2:index 10 ; lv2:symbol "accent_pulse" ; lv2:name "Downbeat" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ],
+    [ a lv2:ControlPort, lv2:OutputPort ; lv2:index 11 ; lv2:symbol "beat" ; lv2:name "Beat number" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 12 ; lv2:portProperty lv2:integer ] .
+
+p:practice a lv2:Plugin, lv2:UtilityPlugin ;
+    doap:name "Ton3K Practice" ; lv2:minorVersion 0 ; lv2:microVersion 1 ;
+    lv2:requiredFeature urid:map, work:schedule ;
+    lv2:extensionData work:interface, state:interface ;
+    patch:readable track:track ; patch:writable track:track ;
+    pp:ui track:ui ;
+    modgui:gui [
+        modgui:resourcesDirectory <web> ;
+        modgui:iconTemplate <web/pedal.html> ;
+        modgui:stylesheet <web/pedal.css>
+    ] ;
+    lv2:port
+    [ a lv2:AudioPort, lv2:InputPort ; lv2:index 0 ; lv2:symbol "in_l" ; lv2:name "Input L" ],
+    [ a lv2:AudioPort, lv2:InputPort ; lv2:index 1 ; lv2:symbol "in_r" ; lv2:name "Input R" ],
+    [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 2 ; lv2:symbol "out_l" ; lv2:name "Output L" ],
+    [ a lv2:AudioPort, lv2:OutputPort ; lv2:index 3 ; lv2:symbol "out_r" ; lv2:name "Output R" ],
+    [ a atom:AtomPort, lv2:InputPort ; lv2:index 4 ; lv2:symbol "control" ; lv2:name "Control" ; atom:bufferType atom:Sequence ; atom:supports patch:Message ; lv2:designation lv2:control ; <http://lv2plug.in/ns/ext/resize-port#minimumSize> 8192 ],
+    [ a atom:AtomPort, lv2:OutputPort ; lv2:index 5 ; lv2:symbol "notify" ; lv2:name "Notify" ; atom:bufferType atom:Sequence ; atom:supports patch:Message ; lv2:designation lv2:control ; <http://lv2plug.in/ns/ext/resize-port#minimumSize> 8192 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 6 ; lv2:symbol "playing" ; lv2:name "Play / pause" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 7 ; lv2:symbol "level" ; lv2:name "Track volume" ; lv2:default 0.35 ; lv2:minimum 0 ; lv2:maximum 1 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 8 ; lv2:symbol "speed" ; lv2:name "Speed (1 = normal)" ; lv2:default 1 ; lv2:minimum 0.5 ; lv2:maximum 1.5 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 9 ; lv2:symbol "pitch" ; lv2:name "Pitch (semitones)" ; lv2:default 0 ; lv2:minimum -12 ; lv2:maximum 12 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 10 ; lv2:symbol "loop" ; lv2:name "Loop A/B" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 11 ; lv2:symbol "point_a" ; lv2:name "Loop A (%)" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 100 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 12 ; lv2:symbol "point_b" ; lv2:name "Loop B (%)" ; lv2:default 100 ; lv2:minimum 0 ; lv2:maximum 100 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 13 ; lv2:symbol "seek" ; lv2:name "Seek (%)" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 100 ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 14 ; lv2:symbol "go" ; lv2:name "Go to seek" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty <http://lv2plug.in/ns/ext/port-props#trigger> ],
+    [ a lv2:ControlPort, lv2:InputPort ; lv2:index 15 ; lv2:symbol "restart" ; lv2:name "Restart" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty <http://lv2plug.in/ns/ext/port-props#trigger> ],
+    [ a lv2:ControlPort, lv2:OutputPort ; lv2:index 16 ; lv2:symbol "position" ; lv2:name "Position (%)" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 100 ],
+    [ a lv2:ControlPort, lv2:OutputPort ; lv2:index 17 ; lv2:symbol "ready" ; lv2:name "Track ready" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ],
+    [ a lv2:ControlPort, lv2:OutputPort ; lv2:index 18 ; lv2:symbol "loading" ; lv2:name "Loading" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ],
+    [ a lv2:ControlPort, lv2:OutputPort ; lv2:index 19 ; lv2:symbol "failed" ; lv2:name "Load error" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:portProperty lv2:toggled ] .

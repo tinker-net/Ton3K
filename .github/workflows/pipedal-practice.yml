@@ -1,0 +1,66 @@
+name: Ton3K Practice LV2 for PiPedal
+on:
+  push:
+    tags: ['pipedal-lv2-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+          - {runner: ubuntu-24.04, arch: amd64}
+    runs-on: ${{ matrix.runner }}
+    container: debian:bookworm
+    steps:
+      - run: apt-get update && apt-get install -y ca-certificates curl g++ lv2-dev pkg-config lilv-utils ffmpeg
+      - uses: actions/checkout@v4
+      - name: Build, check discovery and exercise both plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash lv2-practice/build.sh /tmp/bundles
+          export LV2_PATH=/tmp/bundles
+          lv2ls | grep -Fx 'https://github.com/tinker-net/Ton3K/lv2/metronome'
+          lv2ls | grep -Fx 'https://github.com/tinker-net/Ton3K/lv2/practice'
+          lv2info 'https://github.com/tinker-net/Ton3K/lv2/practice'
+          ffmpeg -v error -f lavfi -i sine=frequency=440:sample_rate=48000:duration=1 /tmp/practice-test.wav
+          c++ -std=c++17 -O2 -Wall -Wextra $(pkg-config --cflags lv2) lv2-practice/check.cpp -o /tmp/ton3k-check
+          /tmp/ton3k-check /tmp/practice-test.wav
+          ffmpeg -filters 2>/dev/null | grep ' rubberband '
+          version="${GITHUB_REF_NAME#pipedal-lv2-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || version=0.1.0
+          bash lv2-practice/package.sh /tmp/bundles/Ton3K-Practice.lv2 dist "$version"
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: practice-lv2-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: practice-lv2-*
+          merge-multiple: true
+          path: packages
+      - name: Publish installable packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd packages
+          test "$(find . -maxdepth 1 -name '*.deb' | wc -l)" -eq 2
+          sha256sum *.deb > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Ton3K Practice LV2 ${GITHUB_REF_NAME#pipedal-lv2-v}" \
+            --notes-file ../lv2-practice/README.md ./*.deb SHA256SUMS
