@@ -80,12 +80,20 @@ $('trackSpeed').onchange=()=>{audio.preservesPitch=true;audio.playbackRate=Numbe
 audio.ontimeupdate=()=>{if(active('trackLoop')&&a!==null&&b>a&&audio.currentTime>=b)audio.currentTime=a;renderWave();};
 
 let scoreApi=null,scoreEpoch=0,scoreReady=false,currentScore=null;
-const scoreScript=asset('alphaTab.min.js');
-const alphaTabReady=new Promise((resolve,reject)=>{
- const script=document.createElement('script');script.src=scoreScript;
- script.onload=()=>resolve(window.alphaTab);script.onerror=()=>reject(Error('Could not load the score reader'));
+async function browserAsset(name,mime){
+ const response=await fetch(asset(name+'.txt'));
+ if(!response.ok)throw Error('Could not load '+name);
+ return URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:mime}));
+}
+const alphaTabReady=Promise.all([
+ browserAsset('alphaTab.min.js','application/javascript'),
+ browserAsset('Bravura.woff2','font/woff2')
+]).then(([scriptUrl,fontUrl])=>new Promise((resolve,reject)=>{
+ const script=document.createElement('script');script.src=scriptUrl;
+ script.onload=()=>resolve({at:window.alphaTab,scriptUrl,fontUrl});
+ script.onerror=()=>reject(Error('Could not load the score reader'));
  document.head.append(script);
-});
+}));
 alphaTabReady.catch(error=>$('message').textContent=error.message);
 $('scoreFile').onchange=async()=>{
  const file=$('scoreFile').files[0];if(!file)return;
@@ -96,10 +104,10 @@ $('scoreFile').onchange=async()=>{
  scoreApi?.destroy();scoreApi=null;$('score').replaceChildren();$('tracks').replaceChildren();$('instrument').replaceChildren();
  toggle('loop',false);$('message').textContent='Loading score…';
  try{
-  const [at,bytes]=await Promise.all([alphaTabReady,file.arrayBuffer()]);if(epoch!==scoreEpoch)return;
+  const [{at,scriptUrl,fontUrl},bytes]=await Promise.all([alphaTabReady,file.arrayBuffer()]);if(epoch!==scoreEpoch)return;
   const settings=new at.Settings();
-  settings.core.scriptFile=scoreScript;settings.core.useWorkers=false;
-  settings.core.smuflFontSources=new Map([[2,asset('Bravura.woff2')]]);
+  settings.core.scriptFile=scriptUrl;settings.core.useWorkers=false;
+  settings.core.smuflFontSources=new Map([[2,fontUrl]]);
   settings.player.playerMode=at.PlayerMode.EnabledSynthesizer;
   settings.player.outputMode=at.PlayerOutputMode.WebAudioScriptProcessor;
   settings.player.soundFont=asset('sonivox.sf2.txt');

@@ -15,8 +15,9 @@ trap 'rm -rf "$temp"' EXIT
 curl -fsSL https://registry.npmjs.org/@coderline/alphatab/-/alphatab-1.8.4.tgz -o "$temp/alphatab.tgz"
 printf '%s  %s\n' 70b2c77abc9698a055d90a11d77308b6b41247936476e969d85770e3d4db4602 "$temp/alphatab.tgz" | sha256sum -c -
 tar -xzf "$temp/alphatab.tgz" -C "$temp"
-cp "$temp/package/dist/alphaTab.min.js" "$temp/package/dist/font/Bravura.woff2" "$bundle/web/"
-# PiPedal has no SF2 MIME mapping. The browser fetches this binary as an ArrayBuffer.
+cp "$temp/package/dist/alphaTab.min.js" "$bundle/web/alphaTab.min.js.txt"
+cp "$temp/package/dist/font/Bravura.woff2" "$bundle/web/Bravura.woff2.txt"
+# PiPedal’s MOD resource server accepts .txt but rejects JS, WOFF2 and SF2.
 cp "$temp/package/dist/soundfont/sonivox.sf2" "$bundle/web/sonivox.sf2.txt"
 cp "$temp/package/dist/soundfont/LICENSE" "$bundle/web/SONiVOX-LICENSE.txt"
 find "$temp/package" "$temp/package/dist" "$temp/package/dist/font" -maxdepth 1 \( -iname '*license*' -o -iname '*OFL*' \) -type f -exec cp {} "$bundle/web/" \;
